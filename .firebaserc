@@ -1,1 +1,17 @@
-{ "projects": { "default": "cook-on-plaz" } }
+{
+  "projects": {
+    "default": "cook-on-plaz"
+  },
+  "targets": {
+    "cook-on-plaz": {
+      "hosting": {
+        "app": [
+          "cook-on-plaz"
+        ],
+        "demo": [
+          "cook-on-plaz-demo"
+        ]
+      }
+    }
+  }
+}
