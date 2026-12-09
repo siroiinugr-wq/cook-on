@@ -154,6 +154,31 @@ cd ~/cook-on && npm run build && firebase deploy --only hosting --project cook-o
 
 ---
 
+## D2. お試し版（公開デモ）（2026-12-09 〜）
+
+ログインなしで架空の「デモ菓子店」を触れる版。WordPress の管理画面（imm-web-kit）などに iframe で出して宣伝に使います。
+中身は開発用のデモモードと同じ（`src/lib/demo*.ts`）。保存はそのブラウザの中だけ、AI は簡易版（Gemini を呼ばない）、招待・店舗の追加は止まります。
+
+- 作り方：`npm run build` に入っています（`dist-demo` に出る）。単独なら `npm run build:demo`
+- サイト：`cook-on-plaz-demo`（target `demo`）＝ https://cook-on-plaz-demo.web.app 。検索には出しません（`X-Robots-Tag: noindex`）。本物のデータが無いので、どのサイトからでも iframe で開けます
+- 上の帯の「本番で使うには」は本番（`src/lib/site.ts` の `APP_URL`）を別タブで開きます
+
+最初の1回だけ（お試し版のサイトを作る）：
+
+```
+cd ~/cook-on && firebase hosting:sites:create cook-on-plaz-demo --project cook-on-plaz
+```
+
+サイトと target の結びつけは `.firebaserc` に書いてあります（本番 `app` ＝ `cook-on-plaz`、お試し版 `demo` ＝ `cook-on-plaz-demo`）。上の1行が済む前に `firebase deploy --only hosting` をすると「demo のサイトが無い」で止まります。そのときは本番だけ `--only hosting:app` で出せます。
+
+```
+cd ~/cook-on && git pull && npm run build && firebase deploy --only hosting --project cook-on-plaz
+```
+
+✅ 確認：https://cook-on-plaz-demo.web.app を開くと、上に「お試し版」の帯が出て、ログインなしでレシピの一覧が見える
+
+---
+
 ## E. はじめの材料と、最初の店舗
 
 ### E-1. はじめの材料（約60件）を入れる

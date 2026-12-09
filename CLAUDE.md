@@ -6,6 +6,7 @@
 ## 基本情報
 - Firebase プロジェクト ID：`cook-on-plaz`（コマンドには必ず `--project cook-on-plaz` を付ける）
 - 本番URL：https://cook.iwakuni-design.com（予備 https://cook-on-plaz.web.app）。店舗ごとの独自ドメインは `tenantDomains`。本体のドメインは `src/hooks/useBranding.ts` の `APP_HOSTS` にも書く
+- お試し版（公開デモ・2026-12-09）：サイト `cook-on-plaz-demo`（Hosting の target `demo` → `dist-demo`）＝ https://cook-on-plaz-demo.web.app 。ログインなしのデモモード（`PUBLIC_DEMO`＝vite の mode `demo`。`.env.local` があってもつながない）で、上の帯に「本番で使うには」。WP の管理画面（imm-web-kit）に iframe で出す用。本番は target `app`。アドレスの正は `src/lib/site.ts`。手順は SETUP.md「D2. お試し版」
 - ロゴ：`public/logo-mark.png`（丸のマーク）・`logo-wordmark.png`（横長）・`logo-stacked.png`（縦）。アイコンは `icon-*.png`・`apple-touch-icon.png`・`favicon.png`。店舗のロゴが無く名前も COOK ON のままのときはこのマークを出す（`brandLogo`）
 - リージョン：asia-northeast1 ／ Functions：Node 24
 - 技術：React 19 + Vite + TypeScript + Tailwind v4 + react-router-dom v7 ／ Firebase（Auth・Firestore・Functions・Storage・Hosting）／ Gemini `gemini-3.5-flash-lite`（`functions/src/ai/config.ts` の `GEMINI_MODEL`）

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/stamp-version.mjs && tsc -b && vite build",
+    "build": "node scripts/stamp-version.mjs && tsc -b && vite build && vite build --mode demo --outDir dist-demo",
+    "build:demo": "node scripts/stamp-version.mjs && tsc -b && vite build --mode demo --outDir dist-demo",
     "preview": "vite preview",
     "test": "vitest run",
     "test:rules": "firebase emulators:exec --only firestore --project demo-cook-on \"vitest run -c vitest.rules.config.ts\"",

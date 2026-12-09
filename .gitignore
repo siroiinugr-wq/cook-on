@@ -1,5 +1,6 @@
 node_modules
 dist
+dist-demo
 functions/lib
 *.local
 functions/.secret.local

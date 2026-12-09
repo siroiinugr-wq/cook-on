@@ -5,7 +5,8 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import { useTodo } from "../../hooks/useTodo";
 import type { Branding } from "@shared/types";
 import { useOrgCtx } from "../../contexts/OrgContext";
-import { isDemo } from "../../lib/firebase";
+import { isDemo, PUBLIC_DEMO } from "../../lib/firebase";
+import { APP_URL } from "../../lib/site";
 import { brandLogo } from "../../hooks/useBranding";
 import { CreditBadge } from "./CreditBadge";
 import { Icon, type IconName } from "./Icon";
@@ -37,7 +38,13 @@ export function Layout({ brand, children }: { brand: Branding; children: ReactNo
   const badge: Partial<Record<Tab, number>> = { buy: todo.inbox, todo: todo.badge };
   return (
     <div className="min-h-screen pb-24">
-      {isDemo && (
+      {PUBLIC_DEMO ? (
+        // 公開用のお試し版：iframe の中で開かれる前提なので、本番の案内は別のタブで開く
+        <p className="no-print bg-warn-soft px-4 py-1.5 text-center text-xs text-warn-strong">
+          お試し版：架空のお店のデータです（AIは簡易版）。保存はこのブラウザの中だけです。{" "}
+          <a href={APP_URL} target="_blank" rel="noopener noreferrer" className="font-bold underline underline-offset-2">本番で使うには</a>
+        </p>
+      ) : isDemo && (
         <p className="no-print bg-warn-soft px-4 py-1.5 text-center text-xs text-warn-strong">
           デモモード：サンプルのデータで動いています（AIは簡易版）。Firebase をつなぐと本番になります。
         </p>
