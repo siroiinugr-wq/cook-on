@@ -4,6 +4,7 @@
 import type { RefWeb, WebOffers } from "./offers";
 import type { AllergenId } from "./allergens";
 import type { LabelInfo } from "./label";
+import type { RecipePop } from "./pop";
 import type { RefPrice } from "./refPrice";
 import type { Unit } from "./units";
 
@@ -123,6 +124,8 @@ export interface Recipe {
   photos?: string[];
   /** ラベルの名称・保存方法・期限など（無ければラベル画面の既定） */
   labelInfo?: Partial<LabelInfo>;
+  /** 店頭のポップに使う英語の品名と説明（任意。shared/pop.ts） */
+  pop?: RecipePop;
   /** 包装（1個あたり。袋・脱酸素剤・包装セット）。前からあるレシピには無い */
   packaging?: RecipePackLine[];
   // ── 保存時にサーバーが作る列（検索用。画面からは直接書かない）──

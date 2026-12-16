@@ -1,5 +1,5 @@
 // ラベル1枚の見た目。画面のプレビューと印刷で同じ部品を使う（大きさは mm で指定）
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import type { LabelPaper } from "@shared/label";
 import type { LabelData } from "../../lib/labelBuild";
@@ -116,20 +116,29 @@ function TestLabel({ w, h }: { w: number; h: number }) {
 
 /** 印刷するラベルを並べる（A4 の面付けは start 面目から。前は空ける）。画面の外（body の直下）に置く */
 export function PrintGrid({ labels, paper, start = 1, adjust, test = false }: { labels: LabelData[]; paper: LabelPaper; start?: number; adjust?: PrintAdjust; test?: boolean }) {
+  return <SheetPrint items={labels} paper={paper} start={start} adjust={adjust} test={test} render={(d) => <LabelSheet d={d} w={paper.w} h={paper.h} />} />;
+}
+
+/**
+ * 用紙に並べて印刷する共通の部品（ラベルとポップで使う）。中身の描き方は render で渡す。
+ * 位置の決め方（左上ぴったり・ずれ直し・何面目から・テスト印刷）はラベルと同じ
+ */
+export function SheetPrint<T>({ items, paper, start = 1, adjust, test = false, render }: { items: T[]; paper: LabelPaper; start?: number; adjust?: PrintAdjust; test?: boolean; render: (d: T) => ReactNode }) {
   const per = paper.sheet ? sheetSlots(paper) : 1;
   const blanks = paper.sheet && !test ? Math.max(0, Math.min(per - 1, start - 1)) : 0;
-  const cells: (LabelData | null | "test")[] = test
+  type Cell = { d: T } | null | "test";
+  const cells: Cell[] = test
     ? Array.from({ length: per }, () => "test" as const)
-    : [...Array.from({ length: blanks }, () => null), ...labels];
-  const pages: (typeof cells)[] = [];
+    : [...Array.from({ length: blanks }, () => null), ...items.map((d) => ({ d }))];
+  const pages: Cell[][] = [];
   for (let i = 0; i < cells.length; i += per) pages.push(cells.slice(i, i + per));
   return createPortal(
     <div className="label-print" style={{ display: "none" }}>
       <style>{`@media print { ${printCss(paper, adjust)} }`}</style>
       {pages.map((page, p) => (
         <div key={p} className="label-page">
-          {page.map((d, i) => (
-            <div key={i}>{d === "test" ? <TestLabel w={paper.w} h={paper.h} /> : d ? <LabelSheet d={d} w={paper.w} h={paper.h} /> : null}</div>
+          {page.map((c, i) => (
+            <div key={i}>{c === "test" ? <TestLabel w={paper.w} h={paper.h} /> : c ? render(c.d) : null}</div>
           ))}
         </div>
       ))}
@@ -139,20 +148,20 @@ export function PrintGrid({ labels, paper, start = 1, adjust, test = false }: { 
 }
 
 /** 用紙の選び方（自由な大きさも） */
-export function PaperPicker({ paperId, onChange, papers }: { paperId: string; onChange: (id: string) => void; papers: readonly LabelPaper[] }) {
+export function PaperPicker({ paperId, onChange, papers, customSize = ["62", "50"], customHint = "ラベルプリンターのロールなど" }: { paperId: string; onChange: (id: string) => void; papers: readonly LabelPaper[]; customSize?: [string, string]; customHint?: string }) {
   const custom = paperId.startsWith("custom:");
-  const [cw, ch] = custom ? paperId.slice(7).split("x") : ["62", "50"];
+  const [cw, ch] = custom ? paperId.slice(7).split("x") : customSize;
   const input = "w-full rounded-lg border border-line-strong bg-paper px-2 py-1.5 text-sm";
   return (
     <div className="space-y-2">
       <select className={input} value={custom ? "custom" : paperId} onChange={(e) => onChange(e.target.value === "custom" ? `custom:${cw}x${ch}` : e.target.value)}>
         {papers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        <option value="custom">自由な大きさ（ラベルプリンターのロールなど）</option>
+        <option value="custom">自由な大きさ（{customHint}）</option>
       </select>
       {custom && (
         <div className="flex items-center gap-2 text-sm">
-          幅<input className={`${input} w-20`} inputMode="decimal" defaultValue={cw} onBlur={(e) => onChange(`custom:${Number(e.target.value) || 62}x${ch}`)} />×
-          高さ<input className={`${input} w-20`} inputMode="decimal" defaultValue={ch} onBlur={(e) => onChange(`custom:${cw}x${Number(e.target.value) || 50}`)} />mm
+          幅<input className={`${input} w-20`} inputMode="decimal" defaultValue={cw} onBlur={(e) => onChange(`custom:${Number(e.target.value) || Number(customSize[0])}x${ch}`)} />×
+          高さ<input className={`${input} w-20`} inputMode="decimal" defaultValue={ch} onBlur={(e) => onChange(`custom:${cw}x${Number(e.target.value) || Number(customSize[1])}`)} />mm
         </div>
       )}
     </div>
