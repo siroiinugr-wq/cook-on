@@ -1,0 +1,23 @@
+# SPEC.md（仕様）
+
+めったに変わらないことだけを書く。進み具合は書かない（PR の説明へ）。
+
+## 目的
+菓子・食品業向けの、レシピ管理と原価計算の SaaS。
+
+## 基本情報・構成・コマンド
+- 案件メモ `docs/PROJECT_MEMO.md` の「基本情報」「構成」「よく使うコマンド」が正本。ここには書き写さない
+- Firebase プロジェクト ID：`cook-on-plaz`（コマンドには必ず `--project cook-on-plaz` を付ける）
+- リポジトリ：`siroiinugr-wq/cook-on`
+
+## 全アプリ共通の決まり
+- ホーム画面に追加するボタン（PWA）を付ける
+- 新しい版が出たら画面で知らせる
+- 公開は毎回 MASA が手で行う（OMNI＝ig-saas だけは以前からの夜間公開を使う）
+- 画面にはニックネームを出し、メールアドレスは出さない
+- 作りは COOK ON（cook-on）の `public/a2hs.js`・`public/update-check.js`・`scripts/stamp-version.mjs` を手本にする（OMNI は「新しい版の知らせ」を画面の部品 `src/components/UpdateBanner.tsx` で出している）。細かい決まりの正本は Claude 側のスキル firebase-saas-dev。GPT はこの4行と手本のコードに合わせる
+
+## 決定事項（日付つきで1行ずつ足す）
+- 2026-12-16: Claude と GPT の共同作業のため AGENTS.md・SPEC.md・PR テンプレート・監査の依頼文を入れた
+- 2026-12-16: 案件メモを CLAUDE.md から docs/PROJECT_MEMO.md に移した（CLAUDE.md は AGENTS.md と案件メモを読み込むだけ）
+- 2026-12-16: 開発タスクは Linear に集約し、Claude が開発、GPT が検証・改善提案を担当する。運用手順は AGENTS.md に記載。
