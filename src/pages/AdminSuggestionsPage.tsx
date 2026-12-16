@@ -1,5 +1,6 @@
 // 運営：共有の材料の精査。お店の提案（呼び方・アレルゲン・仕入れ値・新しい材料）と、AIが Google 検索で調べた値段（出典つき）を、1件ずつ採用・却下する。
 // 採用した分だけ globalIngredients に入る（reviewSuggestion）。見られるのは operators/{uid} がある人だけ（ルールと関数の両方で確かめる）
+import { NUTRIENT_LABELS } from "@shared/mext";
 import { useState } from "react";
 import { allergenName, type AllergenId } from "@shared/allergens";
 import { yen } from "@shared/cost";
@@ -66,6 +67,9 @@ function Card({ s }: { s: GlobalSuggestion }) {
   // 値段は、共有にまだ参考価格が無いときだけ最初から印を付ける（統計などの値段を上書きしないように）
   const [usePriceSel, setUsePrice] = useState<boolean | null>(null);
   const usePrice = usePriceSel ?? !g?.refPrice;
+  // 栄養成分は、共有の材料にまだ成分が無いときだけ入れられる（成分表の値は上書きしない。サーバーでも見る）
+  const gHasNutrition = typeof g?.nutrition?.kcal === "number";
+  const [useNutrition, setUseNutrition] = useState(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
@@ -75,6 +79,7 @@ function Card({ s }: { s: GlobalSuggestion }) {
     try {
       await call("reviewSuggestion", {
         id: s.id, accept, name, category, aliases: [...aliases], allergens: useAllergens ? s.allergens ?? [] : null, usePrice: usePrice && !!s.price,
+        useNutrition: useNutrition && !!s.nutrition && !gHasNutrition,
       });
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -86,7 +91,7 @@ function Card({ s }: { s: GlobalSuggestion }) {
   return (
     <li className={`${ui.card} space-y-2`}>
       <div className="flex items-baseline gap-2">
-        <span className={`rounded px-1.5 text-[11px] font-bold ${s.source === "ai" ? "bg-sand text-ink-soft" : "bg-clay-soft text-clay-strong"}`}>{s.source === "ai" ? (s.sources?.length ? "ネットの価格（AIが検索）" : "AIの推定") : `お店：${s.orgName}`}</span>
+        <span className={`rounded px-1.5 text-[11px] font-bold ${s.source === "ai" ? "bg-sand text-ink-soft" : "bg-clay-soft text-clay-strong"}`}>{s.source === "ai" ? (s.nutrition ? "ネットの栄養成分（AIが検索）" : s.sources?.length ? "ネットの価格（AIが検索）" : "AIの推定") : `お店：${s.orgName}`}</span>
         <span className="text-xs text-muted">{s.kind === "new" ? "新しい材料" : `「${s.globalName}」への追加`}</span>
       </div>
       {s.kind === "new" ? (
@@ -129,6 +134,17 @@ function Card({ s }: { s: GlobalSuggestion }) {
             {s.note && <span className="block text-xs text-muted">{s.note}</span>}
             <WebSources sources={s.sources} />
             {g?.refPrice && <span className="block text-xs text-muted">今の参考価格：{yen(g.refPrice.price)}（税込）/{g.refPrice.qty}{g.refPrice.unit}・{g.refPrice.source}</span>}
+          </span>
+        </label>
+      )}
+      {s.nutrition && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1 accent-clay" disabled={gHasNutrition} checked={useNutrition && !gHasNutrition} onChange={(e) => setUseNutrition(e.target.checked)} />
+          <span>
+            共有の材料の栄養成分（100gあたり）にする：{(["kcal", "protein", "fat", "carbohydrate", "salt"] as const).filter((k) => typeof s.nutrition![k] === "number").map((k) => `${NUTRIENT_LABELS[k]} ${s.nutrition![k]}${k === "kcal" ? "kcal" : "g"}`).join("・")}
+            {s.note && <span className="block text-xs text-muted">{s.note}</span>}
+            <WebSources sources={s.sources} />
+            {gHasNutrition && <span className="block text-xs text-muted">共有の材料にはもう成分があります（成分表の値は上書きしません）。</span>}
           </span>
         </label>
       )}

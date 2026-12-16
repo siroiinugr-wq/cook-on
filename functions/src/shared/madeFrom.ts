@@ -31,6 +31,8 @@ export function madeFromNutrition(items: RecipeItem[], ingById: Map<string, Ingr
     const n = ing ? nutOf(ing) : null;
     const keys = n ? Object.keys(n).filter((k) => typeof n[k] === "number" && Number.isFinite(n[k])) : [];
     if (!n || !keys.length) { missing += 1; continue; }
+    // 中身にまた自家製の材料があり、その中身に成分の分からない行が残っていれば、こちらも欠けている（入れ子でもラベルに少ない値を出さない）
+    if (ing?.madeFrom && (ing.nutritionMissing ?? 0) > 0) missing += 1;
     known += 1;
     for (const k of keys) sum[k] = (sum[k] ?? 0) + (n[k] * g) / 100;
   }

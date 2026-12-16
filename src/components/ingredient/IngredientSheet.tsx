@@ -1,14 +1,15 @@
 // 材料の登録・編集。仕入れ値を変えると、使っているレシピの原価が自動で計算し直され、目標を超えたらお知らせが出る
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ALLERGENS, allergenName, type AllergenId } from "@shared/allergens";
 import { fromExTax, PRICE_TAX_OPTIONS, toExTax, unitCostPerGram, yen } from "@shared/cost";
-import type { Ingredient, Recipe } from "@shared/types";
+import type { GlobalIngredient, Ingredient, NutritionWeb, Recipe } from "@shared/types";
 import { madeFromCandidates, madeFromPartial, madeFromPatch, usesIngredient } from "@shared/madeFrom";
 import { NUTRIENT_LABELS } from "@shared/mext";
 import { NUTRITION_KEYS } from "@shared/ugc";
 import { UNITS, type Unit } from "@shared/units";
-import { useCol } from "../../hooks/useData";
+import { useCol, useDoc } from "../../hooks/useData";
+import { NutritionFill } from "../recipe/NutritionFill";
 import { removeDoc, saveDoc, toDate } from "../../lib/store";
 import { createIngredient } from "../../lib/ingredientLink";
 import { uploadPhoto } from "../../lib/photos";
@@ -54,6 +55,9 @@ export function IngredientSheet({ orgId, uid, ing, usedIn, usedBy = [], recipes 
   const set = (p: Partial<Ingredient>) => setD((cur) => ({ ...cur, ...p }));
   // 100gあたりの成分を手で入れる欄（袋の裏の表示を写す）。空なら結んだ共有の材料（成分表）の値を使う
   const [nutText, setNutText] = useState<Record<string, string>>(() => (ing && !ing.madeFrom ? Object.fromEntries(Object.entries(ing.nutrition ?? {}).map(([k, v]) => [k, String(v)])) : {}));
+  // 結んだ共有の材料に成分があるか（無ければ、AIがネットで調べるボタンを出す）
+  const g = useDoc<GlobalIngredient>(d.globalRef ? `globalIngredients/${d.globalRef}` : null);
+  const globalHasNutrition = typeof g.data?.nutrition?.kcal === "number";
   const num = (v: string) => (v.trim() === "" ? null : Number(numText(v)));
   // 値段の欄は「入れた形」（税込なら税込）で出し、保存する purchasePrice は税抜に直す
   const tax = d.priceTax ?? 0;
@@ -86,7 +90,12 @@ export function IngredientSheet({ orgId, uid, ing, usedIn, usedBy = [], recipes 
         madeFrom: d.madeFrom ?? null,
         ...(made ? madeData : {}),
         // レシピから外したら、レシピから計算した成分も消す（仕入れる材料は共有の材料の成分か、手で入れた成分を使う）
-        ...(!d.madeFrom ? { nutrition: nutritionOut(nutText), ...(ing?.madeFrom ? { nutritionMissing: null } : {}) } : {}),
+        ...(!d.madeFrom ? (() => {
+          const nutrition = nutritionOut(nutText);
+          // AIがネットで調べた値のままなら「AI推定」の印を残す。お店が直したら消す（調べた記録 nutritionWeb はサーバーが書いたまま残る）
+          const aiKept = d.nutritionSource === "ai" && !!nutrition && !!d.nutritionWeb && sameNutrition(nutrition, d.nutritionWeb.values);
+          return { nutrition, nutritionSource: aiKept ? ("ai" as const) : null, ...(ing?.madeFrom ? { nutritionMissing: null } : {}) };
+        })() : {}),
       };
       if (ing) await saveDoc(`organizations/${orgId}/ingredients/${ing.id}`, data);
       else await createIngredient(orgId, uid, data);
@@ -162,7 +171,16 @@ export function IngredientSheet({ orgId, uid, ing, usedIn, usedBy = [], recipes 
         </div>}
         {!made && <>
         {ing && seeMoney && <WebOfferList ing={{ ...ing, ...d, id: ing.id }} onUse={(o) => { const p = offerPatch(o); setPriceText(String(o.price)); set(p); }} />}
-        <NutritionInput text={nutText} set={setNutText} hasGlobal={!!d.globalRef} />
+        <NutritionInput text={nutText} set={setNutText} hasGlobal={globalHasNutrition} ai={d.nutritionSource === "ai" && d.nutritionWeb && sameNutrition(nutritionOut(nutText), d.nutritionWeb.values) ? d.nutritionWeb : null}
+          search={ing && !globalHasNutrition && !nutritionOut(nutText) ? (
+            <NutritionFill targets={[{ id: ing.id, name: d.name || ing.name }]} label="AIがネットで調べて入れる"
+              onDone={(xs) => {
+                const x = xs.find((y) => y.id === ing.id);
+                if (!x) return;
+                setNutText(Object.fromEntries(Object.entries(x.values).map(([k, v]) => [k, String(v)])));
+                set({ nutritionSource: "ai", nutritionWeb: { ...(d.nutritionWeb ?? { sources: [], searchHtml: "", c: 0 }), values: x.values, basis: x.basis, at: x.at } });
+              }} />
+          ) : null} />
         {d.globalRef && <GlobalInfo globalRef={d.globalRef} showPrice={seeMoney} onApply={(p) => { setPriceText(String(p.price)); set({ purchasePrice: p.price, priceTax: 0, purchaseQty: p.qty, purchaseUnit: p.unit, priceSource: "ref" }); }} />}
         <div className="grid grid-cols-2 gap-2">
           <label className="space-y-1"><span className={ui.label}>1個・1枚・1本の重さ g{PIECE.includes(d.purchaseUnit) ? "（必要）" : ""}</span>
@@ -358,12 +376,31 @@ function nutritionOut(t: Record<string, string>): Record<string, number> | null 
 }
 
 /** 100gあたりの成分。成分表に無い材料（チョコレートなどの既製品）は袋の裏の栄養成分表示を写す */
-function NutritionInput({ text, set, hasGlobal }: { text: Record<string, string>; set: (t: Record<string, string>) => void; hasGlobal: boolean }) {
+function sameNutrition(a: Record<string, number> | null, b: Record<string, number>): boolean {
+  return !!a && NUTRITION_KEYS.every((k) => (a[k] ?? null) === (b[k] ?? null));
+}
+
+function NutritionInput({ text, set, hasGlobal, ai, search }: {
+  text: Record<string, string>; set: (t: Record<string, string>) => void; hasGlobal: boolean;
+  /** AIがネットで調べた値のままなら、その記録（「AI推定」と出典を出す） */
+  ai: NutritionWeb | null;
+  /** AIでネットを調べるボタン（成分が無いときだけ） */
+  search: ReactNode;
+}) {
   const filled = NUTRITION_KEYS.some((k) => text[k]?.trim());
   const units: Record<string, string> = { kcal: "kcal", protein: "g", fat: "g", carbohydrate: "g", salt: "g" };
   return (
-    <Accordion title="栄養成分（100gあたり）" summary={filled ? `手で入れた値：熱量 ${text.kcal || "—"}kcal` : hasGlobal ? "成分表の値を使っています。袋の値で上書きできます" : "成分表に結んでいません。袋の裏の値を入れるとラベルに使えます"} defaultOpen={false}>
+    <Accordion title="栄養成分（100gあたり）" summary={ai ? `AI推定：熱量 ${text.kcal || "—"}kcal（ネットで調べた値）` : filled ? `手で入れた値：熱量 ${text.kcal || "—"}kcal` : hasGlobal ? "成分表の値を使っています。袋の値で上書きできます" : "成分が分かりません。袋の裏の値を入れるか、AIがネットで調べるとラベルに使えます"} defaultOpen={!filled && !hasGlobal}>
       <div className="space-y-2">
+        {ai && (
+          <div className="space-y-1 rounded-xl border border-line p-2 text-xs">
+            <p><span className="rounded-full bg-warn-soft px-2 py-0.5 font-bold text-warn-strong">AI推定</span>
+              <span className="ml-1">AIがネットで調べた値です{ai.at ? `（${fmtAt(ai.at)}）` : ""}。{ai.basis}</span></p>
+            <p className="text-muted">袋の裏の表示と違えば、下の欄を直してください（直すと「AI推定」の印が消えます）。</p>
+            <WebSources sources={ai.sources} searchHtml={ai.searchHtml} />
+          </div>
+        )}
+        {search}
         <p className="text-xs text-muted">袋の裏の「栄養成分表示」を写します。1枚・1袋あたりで書いてあるときは、100gあたりに直して入れてください（例：1枚12gで60kcal → 500kcal）。熱量は必ず入れてください。空にすると成分表の値に戻ります。</p>
         <div className="grid grid-cols-3 gap-2">
           {NUTRITION_KEYS.map((k) => (

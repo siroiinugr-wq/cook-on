@@ -28,6 +28,8 @@ export const CREDIT_COST = {
   priceSearch: 1,
   /** 材料1つの売り場と値段を Google 検索つきのAIで比べる：1回ごと */
   priceCompare: 1,
+  /** 成分の分からない材料の100gあたりの栄養成分を Google 検索つきのAIで調べる：NUTRITION_SEARCH_BATCH 品ごと（見つからなかった品は戻す） */
+  nutritionSearch: 1,
   /** 原価ダウン・新作の提案（1回の質問） */
   aiSuggest: 2,
 } as const;
@@ -46,6 +48,7 @@ export const ACTION_LABEL: Record<CreditAction | "purchase" | "grant" | "welcome
   sizeSearch: "仕入れ品の量をネットで確かめる",
   priceSearch: "仕入れ値をネットで調べる",
   priceCompare: "ネットで値段を比べる",
+  nutritionSearch: "栄養成分をネットで調べる",
   purchase: "購入",
   grant: "付与",
   welcome: "はじめてのプレゼント",
@@ -66,6 +69,17 @@ export const PRICE_SEARCH_MAX = 20;
 
 export function priceSearchCredits(n: number): number {
   return Math.ceil(Math.min(n, PRICE_SEARCH_MAX) / PRICE_SEARCH_BATCH) * CREDIT_COST.priceSearch;
+}
+
+/**
+ * 栄養成分をネットで調べる：1クレジットで何品まで・1回に調べる品数。
+ * 検索は1品ずつで、検索の料金（1品3〜7円）がかかるので、値段・量の検索と同じく1品1クレジット（2026-12-16）
+ */
+export const NUTRITION_SEARCH_BATCH = 1;
+export const NUTRITION_SEARCH_MAX = 20;
+
+export function nutritionSearchCredits(n: number): number {
+  return Math.ceil(Math.min(n, NUTRITION_SEARCH_MAX) / NUTRITION_SEARCH_BATCH) * CREDIT_COST.nutritionSearch;
 }
 
 export function sizeSearchCredits(n: number): number {

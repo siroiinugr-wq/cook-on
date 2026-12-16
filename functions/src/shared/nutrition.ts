@@ -19,9 +19,14 @@ export interface RecipeNutrition {
   gramsPerPiece: number | null;
   /** 成分か重さが分からず、0 として数えた材料の名前 */
   missing: string[];
-  /** そのうち、お店の材料に結んであるもの（材料の編集で成分を入れられる） */
-  missingIngs: { id: string; name: string }[];
+  /** そのうち、お店の材料に結んであるもの（材料の編集で成分を入れられる）。自家製の材料は作るレシピ recipeId（中身を直す） */
+  missingIngs: { id: string; name: string; recipeId?: string }[];
+  /** AIがネットで調べた成分を使っている材料の名前（画面で「AI推定」と出す） */
+  aiNames: string[];
 }
+
+/** 材料の成分が「そろっている」か。自家製の材料は、中身に成分の分からない行が残っていればそろっていない（0として足した少ない値なので） */
+const incomplete = (ing: Ingredient | undefined) => !!ing?.madeFrom && (ing.nutritionMissing ?? 0) > 0;
 
 export function recipeNutrition(
   items: RecipeItem[], ingById: Map<string, Ingredient>, nutOf: NutritionOf,
@@ -29,7 +34,8 @@ export function recipeNutrition(
 ): RecipeNutrition {
   const sum = Object.fromEntries(LABEL_NUTRIENTS.map((k) => [k, 0])) as Record<NutrientKey, number>;
   const missing: string[] = [];
-  const missingIngs: { id: string; name: string }[] = [];
+  const missingIngs: RecipeNutrition["missingIngs"] = [];
+  const aiNames: string[] = [];
   let grams = 0;
   let known = 0;
   for (const it of items) {
@@ -38,19 +44,21 @@ export function recipeNutrition(
     const g = toGrams(it.qty, it.unit, ing ?? {});
     const n = ing ? nutOf(ing) : null;
     if (g !== null && g > 0) grams += g;
-    if (g === null || g <= 0 || !n || typeof n.kcal !== "number") {
+    if (g === null || g <= 0 || !n || typeof n.kcal !== "number" || incomplete(ing)) {
       if (!missing.includes(it.name)) missing.push(it.name);
-      if (ing && !missingIngs.some((m) => m.id === ing.id)) missingIngs.push({ id: ing.id, name: ing.name });
-      continue;
+      if (ing && !missingIngs.some((m) => m.id === ing.id)) missingIngs.push({ id: ing.id, name: ing.name, ...(ing.madeFrom ? { recipeId: ing.madeFrom } : {}) });
+      // 中身が一部欠けている自家製の材料は、画面の目安には入れる（missing にあるのでラベルには出ない）
+      if (g === null || g <= 0 || !n || typeof n.kcal !== "number") continue;
     }
     known += 1;
+    if (ing?.nutritionSource === "ai" && !ing.madeFrom && !aiNames.includes(ing.name)) aiNames.push(ing.name);
     for (const k of LABEL_NUTRIENTS) if (typeof n[k] === "number" && Number.isFinite(n[k])) sum[k] += (n[k] * g) / 100;
   }
   const pieces = y.pieces && y.pieces > 0 ? y.pieces : 1;
   const gpp = y.gramsPerPiece && y.gramsPerPiece > 0 ? y.gramsPerPiece : grams > 0 ? grams / pieces : null;
-  if (!known) return { perPiece: null, per100: null, gramsPerPiece: gpp, missing, missingIngs };
+  if (!known) return { perPiece: null, per100: null, gramsPerPiece: gpp, missing, missingIngs, aiNames };
   const map = (f: (v: number) => number) => Object.fromEntries(LABEL_NUTRIENTS.map((k) => [k, f(sum[k])])) as Record<NutrientKey, number>;
-  return { perPiece: map((v) => v / pieces), per100: gpp ? map((v) => (v / pieces / gpp) * 100) : null, gramsPerPiece: gpp, missing, missingIngs };
+  return { perPiece: map((v) => v / pieces), per100: gpp ? map((v) => (v / pieces / gpp) * 100) : null, gramsPerPiece: gpp, missing, missingIngs, aiNames };
 }
 
 /** 表示の丸め：熱量は整数、ほかは小数1桁（食塩相当量は1g未満なら2桁） */
@@ -74,4 +82,66 @@ export function nutritionLabelText(n: RecipeNutrition, basis: NutritionBasis = "
   const vals = use100 ? n.per100! : n.perPiece;
   const unit = use100 ? "100g当たり" : n.gramsPerPiece ? `1個（${Math.round(n.gramsPerPiece)}g）当たり` : "1個当たり";
   return `${unit}　${LABEL_NUTRIENTS.map((k) => `${LABEL_NUTRIENT_NAMES[k]} ${nutrientText(k, vals[k])}`).join("、")}（推定値）`;
+}
+
+/**
+ * 成分の分からない「仕入れる材料」を、自家製の材料（madeFrom）の中身までたどって集める（AIでネットを調べる相手）。
+ * カスタードを使うレシピなら、カスタードのレシピの中の卵黄・牛乳…まで見る。ぐるぐる回る結び方は1回で止める
+ */
+export function nutritionLeaves(
+  items: RecipeItem[], ingById: Map<string, Ingredient>, recipeById: Map<string, { items: RecipeItem[] }>, nutOf: NutritionOf,
+): { id: string; name: string }[] {
+  const out: { id: string; name: string }[] = [];
+  const seenRecipe = new Set<string>();
+  const walk = (list: RecipeItem[]) => {
+    for (const it of list) {
+      if (!it.name.trim() || it.unit === "適量" || !it.ingredientId) continue;
+      const ing = ingById.get(it.ingredientId);
+      if (!ing) continue;
+      if (ing.madeFrom) {
+        const r = recipeById.get(ing.madeFrom);
+        if (r && !seenRecipe.has(ing.madeFrom)) { seenRecipe.add(ing.madeFrom); walk(r.items); }
+        continue;
+      }
+      const n = nutOf(ing);
+      if ((!n || typeof n.kcal !== "number") && !out.some((o) => o.id === ing.id)) out.push({ id: ing.id, name: ing.name });
+    }
+  };
+  walk(items);
+  return out;
+}
+
+/** 自家製の材料の中身のレシピ（入れ子も）。画面が中身の材料の成分（共有の材料）を読むのに使う */
+export function subRecipes<R extends { items: RecipeItem[] }>(items: RecipeItem[], ingById: Map<string, Ingredient>, recipeById: Map<string, R>): R[] {
+  const out: R[] = [];
+  const seen = new Set<string>();
+  const walk = (list: RecipeItem[]) => {
+    for (const it of list) {
+      const rid = it.ingredientId ? ingById.get(it.ingredientId)?.madeFrom : undefined;
+      if (!rid || seen.has(rid)) continue;
+      seen.add(rid);
+      const r = recipeById.get(rid);
+      if (r) { out.push(r); walk(r.items); }
+    }
+  };
+  walk(items);
+  return out;
+}
+
+/** AIの答え（100gあたり）を確かめる。数でない・ありえない値（脂質120g・熱量1000kcal超）なら null */
+export function cleanWebNutrition(a: Partial<Record<NutrientKey, unknown>> | null | undefined): Record<NutrientKey, number> | null {
+  if (!a) return null;
+  const out = {} as Record<NutrientKey, number>;
+  for (const k of LABEL_NUTRIENTS) {
+    const v = Number(a[k]);
+    if (!Number.isFinite(v) || v < 0) return null;
+    out[k] = Math.round(v * 100) / 100;
+  }
+  // 100gの中に入りきらない・純粋な油（900kcal）より多い熱量はおかしい
+  if (out.kcal > 950 || out.protein + out.fat + out.carbohydrate + out.salt > 102) return null;
+  // 3つの成分（たんぱく質4・脂質9・炭水化物4kcal/g）から見て熱量が少なすぎるものは、欄の取り違えとみなす。
+  // 多いほうは見ない（ラム酒・ブランデーはアルコールの熱量があり、3つの成分はほぼ0）
+  const est = out.protein * 4 + out.fat * 9 + out.carbohydrate * 4;
+  if (out.kcal < est - Math.max(60, est * 0.35)) return null;
+  return out;
 }

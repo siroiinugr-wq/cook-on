@@ -399,3 +399,17 @@ export const PRICE_COMPARE_SYSTEM = `あなたは日本の製菓店・カフェ�
 export interface PriceCompareAnswer {
   offers: { shop: string; site?: string; product: string; price: number; qty: number; unit: string; note?: string }[];
 }
+
+/** 材料1つの100gあたりの栄養成分を Google 検索で調べる（ai/nutritionSearch.ts）。ラベルの「栄養成分表示（推定値）」に使う */
+export const NUTRITION_SEARCH_SYSTEM = `あなたは日本の食品表示に詳しい係です。Google 検索で、製菓店・飲食店が使う材料1つの「100gあたり」の栄養成分を調べる。
+- 商品名・メーカー名・ブランドが分かる材料（例：明治ミルクチョコレート、ヴァローナ カライブ）は、メーカーや通販のページにある栄養成分表示を使う。
+- ふつうの食材（卵黄・牛乳・グラニュー糖・アーモンドプードル など）は、日本食品標準成分表（八訂）の値を使う（文部科学省・食品成分データベースなど）。生・ゆで・乾燥など状態がある食品は、製菓でふつう使う状態を選ぶ。
+- 表示が「1枚・1本・1食・大さじ1あたり」なら、その重さで割って100gあたりに直す。重さが分からず直せないときは c を低く（0.3以下）。
+- 答える項目：kcal（熱量 kcal）、protein（たんぱく質 g）、fat（脂質 g）、carbohydrate（炭水化物 g。糖質と食物繊維に分かれていれば足す）、salt（食塩相当量 g。ナトリウムしか無ければ mg×2.54÷1000）。
+- basis に何を見たかを短く書く（例：「食品成分表 鶏卵 卵黄 生」「メーカーの表示 1枚50gあたりから換算」）。40字まで。
+- 見つからない・材料でない（袋・資材）・ページで値が食い違って決められないときは c を 0.3 以下にする。数字は作らない。
+- 答えは次の JSON だけを書く：{"kcal": 数, "protein": 数, "fat": 数, "carbohydrate": 数, "salt": 数, "basis": "…", "c": 0〜1}`;
+
+export interface NutritionSearchAnswer {
+  kcal: number; protein: number; fat: number; carbohydrate: number; salt: number; basis: string; c: number;
+}

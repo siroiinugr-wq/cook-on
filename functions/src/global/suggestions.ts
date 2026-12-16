@@ -100,7 +100,7 @@ export const estimateRefPrices = onCall({ region: REGION, timeoutSeconds: 540, s
     db.collection("globalIngredients").where("source", "in", ["base", "shop", "ugc"]).get(),
     db.collection(COL).where("source", "==", "ai").where("status", "==", "pending").get(),
   ]);
-  const waiting = new Set(pending.docs.map((d) => String(d.get("globalId"))));
+  const waiting = new Set(pending.docs.filter((d) => d.get("price")).map((d) => String(d.get("globalId"))));
   const all = snap.docs.map((d) => ({ ...(d.data() as GlobalIngredient), id: d.id })).filter((g) => !g.refPrice && !waiting.has(g.id));
   const targets = all.slice(0, ESTIMATE_MAX);
   if (!targets.length) return { made: 0, checked: 0, left: 0 };
@@ -133,6 +133,8 @@ interface Decision {
   aliases?: string[];
   allergens?: AllergenId[] | null;
   usePrice?: boolean;
+  /** AIがネットで調べた栄養成分を、共有の材料の成分にする */
+  useNutrition?: boolean;
 }
 
 export const reviewSuggestion = onCall({ region: REGION }, async (req) => {
@@ -152,6 +154,8 @@ export const reviewSuggestion = onCall({ region: REGION }, async (req) => {
   const aliases = [...new Set((Array.isArray(d.aliases) ? d.aliases : s.aliases).map((x) => String(x).trim().slice(0, 60)).filter(Boolean))].slice(0, 20);
   const allergens = d.allergens === null ? null : sortAllergens((Array.isArray(d.allergens) ? d.allergens : s.allergens ?? []).filter((a): a is AllergenId => ALLERGENS.some((x) => x.id === a)));
   const refPrice = d.usePrice ? suggestionRefPrice(s, month()) : null;
+  // 栄養成分は、共有の材料にまだ成分が無いときだけ入れる（成分表の値は上書きしない）
+  const nutrition = d.useNutrition && s.nutrition && typeof s.nutrition.kcal === "number" ? s.nutrition : null;
 
   let globalId = s.globalId;
   if (s.kind === "new") {
@@ -174,6 +178,7 @@ export const reviewSuggestion = onCall({ region: REGION }, async (req) => {
       aliases: [...new Set([...(g.aliases ?? []), ...aliases])].filter((a) => a !== g.name).slice(0, 50),
       ...(allergens ? { allergens } : {}),
       ...(refPrice ? { refPrice } : {}),
+      ...(nutrition && !g.nutrition?.kcal ? { nutrition, nutritionSource: "ai" } : {}),
       updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
   }

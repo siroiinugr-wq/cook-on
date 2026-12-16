@@ -3,22 +3,31 @@ import { useOrgCtx } from "../../contexts/OrgContext";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { MEXT_CREDIT } from "@shared/mext";
-import { LABEL_NUTRIENT_NAMES, LABEL_NUTRIENTS, nutrientText, recipeNutrition } from "@shared/nutrition";
+import { LABEL_NUTRIENT_NAMES, LABEL_NUTRIENTS, nutrientText, nutritionLeaves, recipeNutrition, subRecipes } from "@shared/nutrition";
 import type { Ingredient, Recipe } from "@shared/types";
 import { useNutritionOf } from "../../hooks/useRecipeNutrition";
+import { useCol } from "../../hooks/useData";
+import { NutritionFill } from "./NutritionFill";
 import { ui } from "../common/ui";
 
 export function NutritionCard({ recipe, byId, canEdit }: { recipe: Recipe; byId: Map<string, Ingredient>; canEdit: boolean }) {
-  const { nutOf, ready } = useNutritionOf(useMemo(() => [recipe], [recipe]), byId);
+  const { seeMoney, recipesPath } = useOrgCtx();
+  // 自家製の材料（カスタードなど）を使うときだけ、中身のレシピを読む（中身の材料の成分が分からなければ、AIで調べる相手にする）
+  const homemade = recipe.items.some((it) => it.ingredientId && byId.get(it.ingredientId)?.madeFrom);
+  const all = useCol<Recipe>(homemade ? recipesPath : null);
+  const recipeById = useMemo(() => new Map(all.list.map((r) => [r.id, r as Recipe])), [all.list]);
+  const subs = useMemo(() => subRecipes(recipe.items, byId, recipeById), [recipe, byId, recipeById]);
+  const { nutOf, ready } = useNutritionOf(useMemo(() => [recipe, ...subs], [recipe, subs]), byId);
   const n = useMemo(() => recipeNutrition(recipe.items, byId, nutOf, recipe.yield), [recipe, byId, nutOf]);
+  const leaves = useMemo(() => nutritionLeaves(recipe.items, byId, recipeById, nutOf), [recipe, byId, recipeById, nutOf]);
   if (!ready) return null;
-  const { seeMoney } = useOrgCtx();
   const tidy = canEdit && seeMoney && <Link to="/tidy#link" className="underline">データの整理で共有の材料に結ぶ</Link>;
   if (!n.perPiece) {
     return (
       <section className={`${ui.card} space-y-1 text-sm`}>
         <p className="font-bold">栄養成分</p>
         <p className="text-xs text-muted">材料が成分表（共有の材料）に結ばれていないので、まだ計算できません。{tidy}</p>
+        <NutritionFill targets={leaves} />
       </section>
     );
   }
@@ -38,7 +47,9 @@ export function NutritionCard({ recipe, byId, canEdit }: { recipe: Recipe; byId:
           ))}
         </tbody>
       </table>
-      {n.missing.length > 0 && <p className="text-xs text-warn-strong">成分が分からず0として数えた材料：{n.missing.join("、")}。{tidy}</p>}
+      {n.missing.length > 0 && <p className="text-xs text-warn-strong">成分が分からず0として数えた材料：{n.missing.join("、")}。{n.missingIngs.some((m) => m.recipeId) && "（自家製の材料は、中身に成分の分からない材料があります）"}{tidy}</p>}
+      {n.missing.length > 0 && <NutritionFill targets={leaves} />}
+      {n.aiNames.length > 0 && <p className="text-xs text-muted">AI推定：{n.aiNames.join("・")}の成分は、AIがネットで調べた値です（材料の編集で確かめ・直せます）。</p>}
       <p className="text-xs text-muted">材料の成分表から計算した推定値です（焼いて減る水分は見ていません）。{n.missing.length ? "全部の材料の成分がそろうと、ラベルに「栄養成分表示」として入れられます。" : "ラベルを作る画面で「栄養成分表示」としてラベルに入れられます。"}</p>
       <p className="text-[11px] text-faint">{MEXT_CREDIT}</p>
     </section>
