@@ -5,6 +5,8 @@ import { saveDoc } from "../../lib/store";
 import { ui } from "../common/ui";
 import { numText } from "../../lib/num";
 import { rateName, SELL_TAX_RATES, type SellMode, type SellTaxRate } from "@shared/sellPrice";
+import { StorageField } from "../label/StorageField";
+import { DEFAULT_STORAGE } from "@shared/label";
 
 export function StoreSection({ orgId, org, canManage }: { orgId: string; org: Org; canManage: boolean }) {
   const [name, setName] = useState(org.name);
@@ -103,8 +105,8 @@ export function StoreSection({ orgId, org, canManage }: { orgId: string; org: Or
               <input className={ui.input} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} /></label>
           </div>
           <p className="text-xs text-muted">消費期限＝傷みやすいもの（生菓子・サンドイッチなど、おおむね5日以内）。賞味期限＝おいしく食べられる期限（焼菓子・コーヒー豆など）。</p>
-          <label className="block space-y-1"><span className={ui.label}>保存方法</span>
-            <input className={ui.input} value={storage} maxLength={120} placeholder="直射日光・高温多湿を避けて保存してください" onChange={(e) => setStorage(e.target.value)} /></label>
+          <StorageField label="保存方法（ふだんの商品）" value={storage || DEFAULT_STORAGE} inputClass={ui.input} onChange={setStorage} />
+          <p className="text-xs text-muted">冷蔵・冷凍の商品は、その商品のラベル画面で選んで「この商品に覚える」を押すと、その商品だけ変わります。</p>
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-1 h-5 w-5 accent-clay" checked={outside} onChange={(e) => setOutside(e.target.checked)} />
             <span>期限の日付は枠の外に書く<span className="block text-xs text-muted">枠の中は「枠外下部に記載」になります。同じラベルを何日も使えます。</span></span>

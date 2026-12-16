@@ -5,7 +5,7 @@
 // それぞれの商品の名称・期限・内容量などは、1枚ずつのラベル画面で「レシピに覚える」を押した内容を使う
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { assortContent, assortName, assortText, labelMissing, LABEL_PAPERS, paperOf, type LabelInfo } from "@shared/label";
+import { assortContent, assortName, assortText, chilledExpiryHint, DEFAULT_STORAGE, labelMissing, STORAGE_PRESETS, storageKind, storageWeaker, strictestStorage, LABEL_PAPERS, paperOf, type LabelInfo } from "@shared/label";
 import type { Recipe } from "@shared/types";
 import { useOrgCtx } from "../contexts/OrgContext";
 import { useIngredients } from "../hooks/useIngredients";
@@ -27,6 +27,7 @@ import { fitLabel } from "../lib/labelImage";
 import { LabelItemPicker, type LabelItem } from "../components/label/LabelItemPicker";
 import { keepPaper, readPaper, today } from "./LabelPage";
 import { NumInput } from "../components/common/NumInput";
+import { StorageField } from "../components/label/StorageField";
 
 /** 品目1行：お店のレシピか、レシピの無い品目（コーヒー豆など）。content は詰め合わせでの1つの内容量（100g など） */
 interface Row { recipeId?: string; free?: { name: string; text: string }; count: number; content?: string; /** 保存した品目から足したとき（上書き保存の先） */ itemId?: string }
@@ -88,6 +89,8 @@ export function LabelsPage() {
       productName: assortName(first?.productName, items.filter((i) => i.row.free).map((i) => i.name)),
       expiryDays: withInfo.length ? Math.min(...withInfo.map((i) => i.info!.expiryDays || 7)) : null,
       expiryKind: withInfo.some((i) => i.info!.expiryKind === "消費期限") ? "消費期限" as const : first?.expiryKind ?? null,
+      // 保存方法は一番きびしいもの（冷凍 ＞ 冷蔵 ＞ 常温）。冷蔵の品目が1つでも入れば箱ごと要冷蔵
+      storage: strictestStorage(withInfo.map((i) => i.info!.storage)),
     };
   }, [items]);
   // 人が直した項目（直したものは自動で書き換えない）
@@ -99,7 +102,7 @@ export function LabelsPage() {
         productName: auto.productName,
         expiryDays: auto.expiryDays ?? org.settings.labelExpiryDays,
         expiryKind: auto.expiryKind ?? org.settings.labelExpiryKind,
-        storage: org.settings.labelStorage || auto.first?.storage || "直射日光・高温多湿を避けて保存してください",
+        storage: auto.storage?.text || org.settings.labelStorage || DEFAULT_STORAGE,
         dateOutside: org.settings.labelDateOutside, datePrint: org.settings.labelDatePrint,
         manufacturer: org.settings.manufacturer, manufacturerAddress: org.settings.manufacturerAddress,
       });
@@ -110,6 +113,7 @@ export function LabelsPage() {
     if (!touched.current.has("productName") && assort.productName !== auto.productName) p.productName = auto.productName;
     if (!touched.current.has("expiryDays") && auto.expiryDays !== null && assort.expiryDays !== auto.expiryDays) p.expiryDays = auto.expiryDays;
     if (!touched.current.has("expiryKind") && auto.expiryKind && assort.expiryKind !== auto.expiryKind) p.expiryKind = auto.expiryKind;
+    if (!touched.current.has("storage") && auto.storage && assort.storage !== auto.storage.text) p.storage = auto.storage.text;
     if (Object.keys(p).length) setAssort({ ...assort, ...p });
   }, [mode, assort, items.length, auto, org.settings]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -273,7 +277,21 @@ export function LabelsPage() {
                 <button className="ml-1 underline" onClick={() => setA({ expiryKind: "消費期限" })}>消費期限にする</button>
               </p>
             )}
-            <label className="block space-y-1"><span className={ui.label}>保存方法</span><input className={input} value={assort.storage} onChange={(e) => setA({ storage: e.target.value })} /></label>
+            <StorageField value={assort.storage} inputClass={input} onChange={(storage) => setA({ storage })} />
+            {auto.storage && storageWeaker(assort.storage, auto.storage.text) ? (
+              <p className="rounded-lg bg-warn-soft p-2 text-xs text-warn-strong">
+                {STORAGE_PRESETS.find((p) => p.kind === auto.storage!.kind)?.label}の品目が入っています。詰め合わせの保存方法は、中でいちばんきびしいものに合わせてください。
+                <button className="ml-1 underline" onClick={() => setA({ storage: auto.storage!.text })}>「{auto.storage.text}」にする</button>
+              </p>
+            ) : auto.storage?.mixed && storageKind(assort.storage) !== "ambient" ? (
+              <p className="text-xs text-muted">常温の品目と{STORAGE_PRESETS.find((p) => p.kind === storageKind(assort.storage))?.label}の品目がまざっているので、きびしいほうに合わせています。</p>
+            ) : null}
+            {chilledExpiryHint(assort) && assort.expiryKind !== "消費期限" && (
+              <p className="rounded-lg bg-warn-soft p-2 text-xs text-warn-strong">
+                要冷蔵で日持ちが{assort.expiryDays}日なら、ふつう「消費期限」で書きます。
+                <button className="ml-1 underline" onClick={() => setA({ expiryKind: "消費期限" })}>消費期限にする</button>
+              </p>
+            )}
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-clay" checked={!!assort.dateOutside} onChange={(e) => setA({ dateOutside: e.target.checked })} />日付は枠の外に書く</label>
             <label className="flex items-center gap-2 text-sm">枚数<NumInput className={`${inputSm} w-20`} decimal={false} value={copies} fallback={1} onValue={(n) => n !== null && setCopies(Math.max(1, Math.min(200, n)))} /></label>
             {canEdit && (
@@ -360,7 +378,7 @@ function SetList({ sets, current, canEdit, onLoad, onDrop, nameOf }: {
 
 function labelInfoForOrg(s: ReturnType<typeof useOrgCtx>["org"]["settings"]): LabelInfo {
   return {
-    productName: "詰合せ", storage: s.labelStorage || "直射日光・高温多湿を避けて保存してください", expiryDays: s.labelExpiryDays, expiryKind: s.labelExpiryKind,
+    productName: "詰合せ", storage: s.labelStorage || DEFAULT_STORAGE, expiryDays: s.labelExpiryDays, expiryKind: s.labelExpiryKind,
     dateOutside: s.labelDateOutside, datePrint: s.labelDatePrint, manufacturer: s.manufacturer, manufacturerAddress: s.manufacturerAddress,
   };
 }

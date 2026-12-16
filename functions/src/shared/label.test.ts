@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { additiveLabel, guessAdditive } from "./additives";
-import { assortContent, assortName, assortText, buildLabel, paperOf } from "./label";
+import { assortContent, assortName, assortText, buildLabel, chilledExpiryHint, paperOf, storageKind, storagePreset, storageWeaker, strictestStorage, STORAGE_PRESETS } from "./label";
 
 describe("添加物の見分け", () => {
   it("ベーキングパウダーは膨張剤（一括名）。覚えた書き方が正式なら使う", () => {
@@ -61,5 +61,30 @@ describe("詰め合わせと用紙", () => {
     expect(p.sheet?.cols).toBe(4);
     expect(paperOf("custom:62x45")).toMatchObject({ w: 62, h: 45 });
     expect(paperOf("nope").id).toBe("a4-12");
+  });
+});
+
+describe("保存方法（常温・要冷蔵・要冷凍）", () => {
+  it("文から種類を見分ける", () => {
+    expect(storageKind("直射日光・高温多湿を避けて保存してください")).toBe("ambient");
+    expect(storageKind("要冷蔵（10℃以下で保存してください）")).toBe("chilled");
+    expect(storageKind("１０℃以下で保存")).toBe("chilled");
+    expect(storageKind("要冷凍（-18℃以下で保存してください）")).toBe("frozen");
+    expect(storageKind("－１８℃以下で保存")).toBe("frozen");
+    expect(storageKind("25℃以下の涼しい所で保存")).toBe("ambient");
+    expect(storagePreset(" 要冷蔵（10℃以下で保存してください）")).toBe("chilled");
+    expect(storagePreset("冷蔵庫に入れてください")).toBeNull();
+  });
+  it("詰め合わせは一番きびしい保存方法にそろえる", () => {
+    const s = strictestStorage(["直射日光・高温多湿を避けて保存してください", "要冷蔵（10℃以下で保存してください）", ""]);
+    expect(s).toEqual({ text: "要冷蔵（10℃以下で保存してください）", kind: "chilled", mixed: true });
+    expect(strictestStorage([STORAGE_PRESETS[0].text, STORAGE_PRESETS[0].text])?.mixed).toBe(false);
+    expect(strictestStorage([])).toBeNull();
+    expect(storageWeaker(STORAGE_PRESETS[0].text, STORAGE_PRESETS[2].text)).toBe(true);
+  });
+  it("冷蔵で日持ちが短い賞味期限は消費期限をすすめる", () => {
+    expect(chilledExpiryHint({ storage: STORAGE_PRESETS[1].text, expiryKind: "賞味期限", expiryDays: 3 })).toBe(true);
+    expect(chilledExpiryHint({ storage: STORAGE_PRESETS[1].text, expiryKind: "消費期限", expiryDays: 3 })).toBe(false);
+    expect(chilledExpiryHint({ storage: STORAGE_PRESETS[0].text, expiryKind: "賞味期限", expiryDays: 3 })).toBe(false);
   });
 });
