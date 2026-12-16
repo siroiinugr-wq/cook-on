@@ -1,6 +1,8 @@
 // gに直せない材料：仕入れ値はあるのに「1個」「1本」「1袋」で買っていて重さが分からず、1gあたりの値段が出ない材料（レシートから入れたものに多い）。
 // 1つの重さを入れると原価に入る。目安（shared/units.ts の typicalPieceGrams）を初めから入れ、分からないものはAIがネットで調べる（searchPackSizes）
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useKept } from "../../hooks/useKept";
+import { KeptNotice } from "../common/KeptNotice";
 import { fromExTax, yen } from "@shared/cost";
 import { sizeSearchCredits, SIZE_SEARCH_MAX } from "@shared/credits";
 import type { Ingredient } from "@shared/types";
@@ -27,22 +29,17 @@ export function GramsFix({ orgId, list, usedIn }: { orgId: string; list: Ingredi
   const page = list.slice(0, PAGE);
   const { org } = useOrgCtx();
   const run = useCreditAction(org.credits);
-  const [vals, setVals] = useState<Record<string, { g: string; note: string }>>({});
+  // 調べた量・手で入れた量は、確定するまで端末に残す（AIで調べた結果を画面を離れても失わない）
+  const [kept, setVals, dropVals, keptAt] = useKept<Record<string, { g: string; note: string }>>(`${orgId}:gramsFix`, {});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
-
-  // 目安の重さを初めから入れておく
-  useEffect(() => {
-    setVals((cur) => {
-      const next = { ...cur };
-      for (const i of page) {
-        if (next[i.id]) continue;
-        const t = typicalPieceGrams(i.name);
-        next[i.id] = { g: t ? String(t) : "", note: t ? "目安" : "" };
-      }
-      return next;
-    });
-  }, [page]);
+  // 目安の重さ（初めから入れておく値。残すのは調べた・直した分だけ）
+  const valOf = (i: Ingredient) => {
+    if (kept[i.id]) return kept[i.id];
+    const t = typicalPieceGrams(i.name);
+    return { g: t ? String(t) : "", note: t ? "目安" : "" };
+  };
+  const vals = Object.fromEntries(page.map((i) => [i.id, valOf(i)]));
 
   if (!list.length) return <p className="text-sm text-muted">すべての材料が g で計算できます。</p>;
   const unknown = page.filter((i) => !vals[i.id]?.g || vals[i.id]?.note === "目安").slice(0, SIZE_SEARCH_MAX);
@@ -88,6 +85,7 @@ export function GramsFix({ orgId, list, usedIn }: { orgId: string; list: Ingredi
         await saveDoc(`organizations/${orgId}/ingredients/${i.id}`, { gramsPerPiece: Math.round(g * 10) / 10 });
         done++;
       }
+      dropVals();
       setMsg(`${done}件の重さを入れました。使っているレシピの原価を計算し直します。`);
     } catch {
       setMsg(`${done}件まで保存しました。もう一度お試しください。`);
@@ -98,6 +96,7 @@ export function GramsFix({ orgId, list, usedIn }: { orgId: string; list: Ingredi
 
   return (
     <div className="space-y-3">
+      <KeptNotice at={keptAt} onDrop={dropVals} what="量" />
       <p className="text-xs text-muted">レシートから「1個」「1本」「1袋」で入った材料は、1つの重さが分からないと1gあたりの値段が出ません。袋の表示の内容量（牛乳1本＝約1030g、砂糖1袋＝1000gなど）を入れてください。黄色は目安です。</p>
       <ul className="divide-y divide-line">
         {page.map((i) => {

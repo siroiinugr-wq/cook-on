@@ -2,6 +2,8 @@
 // 名前が同じ・覚えた別名のものはその場で結び、迷うものは候補を出して人が選ぶ。「AIで探す」はAIが候補から選ぶ（クレジット）。
 // 結ぶと、アレルゲンの候補・成分・参考価格が使えるようになる。仕入れ値が空なら参考価格が入る（「参考価格」の印付き）
 import { useState } from "react";
+import { useKept } from "../../hooks/useKept";
+import { KeptNotice } from "../common/KeptNotice";
 import { AI_MATCH_BATCH, CREDIT_COST } from "@shared/credits";
 import { call, newRequestId } from "../../lib/store";
 import { CostTag } from "../common/CreditBadge";
@@ -20,8 +22,9 @@ interface RelinkResult { linked: number; priced: number; checked: number; global
 export function LinkCard({ orgId, loose, credits }: { orgId: string; loose: number; credits: number }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
-  const [list, setList] = useState<Suggestion[] | null>(null);
-  const [chosen, setChosen] = useState<Record<string, string>>({});
+  // 候補（AIで探した分も）と選んだ結び先は、結ぶまで端末に残す（画面を離れても消えない）
+  const [list, setList, dropList, keptAt] = useKept<Suggestion[] | null>(`${orgId}:linkCandidates`, null);
+  const [chosen, setChosen, dropChosen] = useKept<Record<string, string>>(`${orgId}:linkChosen`, {});
   const run = useCreditAction(credits);
   const aiCost = Math.max(1, Math.ceil(loose / AI_MATCH_BATCH)) * CREDIT_COST.aiMatch;
 
@@ -60,7 +63,7 @@ export function LinkCard({ orgId, loose, credits }: { orgId: string; loose: numb
     try {
       const r = await call<{ linked: number; priced: number }>("confirmLinks", { orgId, links });
       setMsg(`${r.linked}件を結びました${r.priced ? `（${r.priced}件に参考価格を入れました）` : ""}。次からはこの名前も同じ材料として結ばれます。`);
-      setList((cur) => cur?.filter((s) => !chosen[s.ingredientId]) ?? null);
+      setList((cur) => { const rest = cur?.filter((s) => !chosen[s.ingredientId]) ?? []; return rest.length ? rest : null; });
       setChosen({});
     } catch (e) {
       setMsg(e instanceof Error ? e.message : String(e));
@@ -83,6 +86,7 @@ export function LinkCard({ orgId, loose, credits }: { orgId: string; loose: numb
       </div>
       <p className="text-xs text-muted">バターと発酵バターのように迷うものは、AIでも人が選んでから結びます。</p>
       {msg && <p className="text-sm text-ink-soft">{msg}</p>}
+      {!msg && <KeptNotice at={keptAt} onDrop={() => { dropList(); dropChosen(); }} what="候補" />}
       {list && list.length > 0 && (
         <>
           <ul className="divide-y divide-line rounded-xl border border-line">
