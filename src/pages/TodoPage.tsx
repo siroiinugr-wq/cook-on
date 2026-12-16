@@ -22,6 +22,7 @@ const AI: { to: string; icon: IconName; title: string; sub: string; action: Cred
   { to: "/ingredients/invoices", icon: "receipt", title: "レシート・納品書から仕入れ値", sub: "明細・量・値段を読んで材料を最新に", action: "invoicePhoto" },
   { to: "/tidy#price", icon: "search", title: "仕入れ値をネットで調べて入れる", sub: "仕入れ値が空の材料に、今の販売価格を", action: "priceSearch" },
   { to: "/ingredients", icon: "coin", title: "ネットで値段を比べる", sub: "売り場と100gあたりの値段を並べる", action: "priceCompare", where: "材料を開いて" },
+  { to: "/", icon: "search", title: "栄養成分をネットで調べる", sub: "成分表に無い材料の100gあたりの成分を、袋の表示などから", action: "nutritionSearch", where: "レシピのラベルか栄養成分から" },
   { to: "/tidy#link", icon: "link", title: "共有の材料に結ぶ（AIで探す）", sub: "成分表・アレルゲン・参考価格がつく", action: "aiMatch" },
   { to: "/tidy#category", icon: "sparkle", title: "レシピの分類の案", sub: "分類・種類と、自家製材料（生地・クリームなど）を見分ける", action: "recipeCategory" },
   { to: "/tidy#label", icon: "tag", title: "ラベルの名前の案", sub: "キビ糖→きび砂糖のような品質表示の名前", action: "labelName" },

@@ -49,6 +49,10 @@ export interface Ingredient {
   nutrition?: Record<string, number> | null;
   /** 成分を計算したとき、成分か重さが分からなかった中身の行の数（0 ならそろっている） */
   nutritionMissing?: number | null;
+  /** nutrition をどこから入れたか。"ai"＝AIがネット（Google 検索）で調べた推定（お店が手で直すと null に戻る） */
+  nutritionSource?: "ai" | null;
+  /** AIがネットで調べた成分の記録（調べた日・何を想定したか・見たページ・検索の候補）。お店が直しても消さない */
+  nutritionWeb?: NutritionWeb | null;
   supplier?: string;
   /** 写真（Storage のパス orgs/{orgId}/ingredients/… か、既製品から写した ugc/…） */
   photoPath?: string | null;
@@ -189,6 +193,21 @@ export interface RecipePackLine {
   qty: number;
 }
 
+/** AIが Google 検索で調べた100gあたりの栄養成分の記録（shared/nutrition.ts の cleanWebNutrition で確かめた値） */
+export interface NutritionWeb {
+  /** 調べた日時（ISO） */
+  at: string;
+  /** 調べた値（100gあたり） */
+  values: Record<string, number>;
+  /** 何を想定したか（例：「食品成分表の卵黄・生」「明治ミルクチョコレートの表示」） */
+  basis: string;
+  /** 自信（0〜1） */
+  c: number;
+  sources: { uri: string; title: string }[];
+  /** Google の「検索の候補」（グラウンディングの結果を見せるときに出す決まり） */
+  searchHtml: string;
+}
+
 /** 共有マスター globalIngredients/{id} */
 export interface GlobalIngredient {
   id: string;
@@ -198,6 +217,8 @@ export interface GlobalIngredient {
   allergens: AllergenId[];
   /** 100g あたりの成分（kcal, protein, fat, carbohydrate, salt）。無ければ空 */
   nutrition?: Record<string, number>;
+  /** "ai"＝AIがネットで調べた成分を運営が採用したもの（成分表の値ではない） */
+  nutritionSource?: "ai";
   /** mext＝食品成分表、ugc＝昇格した既製品、base＝運営が用意した基本の材料（shared/globalSeed.ts）、shop＝お店の提案を運営が採用したもの */
   source: "mext" | "ugc" | "base" | "shop";
   /** 文科省の食品番号（mext のとき。base も成分表の食品に結んだら入る） */
@@ -269,6 +290,8 @@ export interface GlobalSuggestion {
   sources?: { uri: string; title: string }[];
   /** Google 検索の「検索の候補」（グラウンディングの結果を見せるときに出す決まり。精査画面に出す） */
   searchHtml?: string;
+  /** AIがネットで調べた100gあたりの栄養成分（共有の材料に成分が無いとき。運営が採用すると globalIngredients の nutrition に入る） */
+  nutrition?: Record<string, number> | null;
   /** 同じ中身を何度も出さないための印 */
   sig: string;
   updatedAt?: unknown;

@@ -81,6 +81,12 @@ describe("材料マスター", () => {
     await assertSucceeds(setDoc(doc(db, "organizations/orgA/ingredients/i4"), { ...ingredient, photoPath: "orgs/orgA/ingredients/1.jpg", priceTax: 0.08 }));
     await assertSucceeds(setDoc(doc(db, "organizations/orgA/ingredients/i5"), { ...ingredient, photoPath: null, priceTax: 0 }));
   });
+  it("AIがネットで調べた栄養成分（印と記録）が入った材料も、画面から直せる", async () => {
+    const db = as("u3", { orgA: "admin" });
+    const web = { at: "2026-12-16T00:00:00Z", values: { kcal: 558 }, basis: "メーカーの表示", c: 0.8, sources: [], searchHtml: "" };
+    await assertSucceeds(setDoc(doc(db, "organizations/orgA/ingredients/i6"), { ...ingredient, nutrition: { kcal: 558 }, nutritionSource: "ai", nutritionWeb: web }));
+    await assertSucceeds(setDoc(doc(db, "organizations/orgA/ingredients/i6"), { nutrition: { kcal: 560 }, nutritionSource: null }, { merge: true }));
+  });
 });
 
 describe("スタッフ権限（経営の情報は見えない）", () => {

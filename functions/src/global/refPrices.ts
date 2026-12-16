@@ -71,7 +71,8 @@ export const fillPricesFromWeb = onCall({ region: REGION, timeoutSeconds: 300, s
   const todo = rest.slice(0, PRICE_SEARCH_MAX);
   if (!todo.length) return { free, filled: 0, tried: 0, left: 0 };
   const pending = await db.collection("globalSuggestions").where("source", "==", "ai").where("status", "==", "pending").get();
-  const waiting = new Set(pending.docs.map((d) => String(d.get("globalId"))));
+  // 値段の提案だけ（栄養成分の提案 ainut_* は別に待っている）
+  const waiting = new Set(pending.docs.filter((d) => d.get("price")).map((d) => String(d.get("globalId"))));
 
   return runWithCredits({ orgId, uid, action: "priceSearch", units: Math.ceil(todo.length / PRICE_SEARCH_BATCH), requestId }, async () => {
     let usage: Usage = { in: 0, out: 0 };

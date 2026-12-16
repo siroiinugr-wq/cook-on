@@ -5,6 +5,7 @@
 // 同じ値なら書かない・ぐるぐる回る結び方（自分を使うレシピ）は入れないので、止まる。
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
 import { onCall } from "firebase-functions/v2/https";
+import { onDocumentWritten } from "firebase-functions/v2/firestore";
 import { REGION } from "../ai/config";
 import { idOf, requireRole, ROLES } from "../core/auth";
 import { madeFromChanged, madeFromPatch, usesIngredient } from "../shared/madeFrom";
@@ -93,4 +94,32 @@ export const refreshMadeFrom = onCall({ region: REGION, timeoutSeconds: 300 }, a
   // 結び先の中身にまた自家製があっても、書いた材料のトリガが外側を入れ直す
   const wrote = await syncMadeFrom(orgId, recipeIds);
   return { linked: snap.size, updated: wrote };
+});
+
+/**
+ * 共有の材料の成分が入った・変わった（成分表の取り込み・運営がAIの提案を採用）とき、それを中身に使う自家製の材料を入れ直す。
+ * 以前は「まとめて入れ直す」（refreshMadeFrom）を押すまで、カスタードなどの成分が古いままだった（2026-12-16）。
+ * お店が自分で成分を入れた材料はそちらが先なので見ない
+ */
+export const onGlobalNutrition = onDocumentWritten({ document: "globalIngredients/{id}", region: REGION }, async (event) => {
+  const before = event.data?.before.data()?.nutrition ?? null;
+  const after = event.data?.after.data()?.nutrition ?? null;
+  if (JSON.stringify(before) === JSON.stringify(after)) return;
+  const db = getFirestore();
+  const snap = await db.collectionGroup("ingredients").where("globalRef", "==", event.params.id).get();
+  const byOrg = new Map<string, string[]>();
+  for (const d of snap.docs) {
+    const orgId = d.ref.parent.parent?.id;
+    if (!orgId || d.ref.parent.parent?.parent.id !== "organizations" || d.get("nutrition")) continue;
+    byOrg.set(orgId, [...(byOrg.get(orgId) ?? []), d.id]);
+  }
+  for (const [orgId, ingIds] of byOrg) {
+    const recipeIds = new Set<string>();
+    for (const id of ingIds) {
+      const r = await db.collection(`organizations/${orgId}/recipes`).where("ingredientIds", "array-contains", id).select().get();
+      r.docs.forEach((x) => recipeIds.add(x.id));
+    }
+    // 書いた自家製の材料のトリガが、それを使う外側のレシピ・自家製の材料をまた入れ直す
+    if (recipeIds.size) await syncMadeFrom(orgId, [...recipeIds]);
+  }
 });
