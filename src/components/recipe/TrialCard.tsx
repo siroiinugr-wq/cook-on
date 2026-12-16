@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { Recipe } from "@shared/types";
 import { call } from "../../lib/store";
 import { ui } from "../common/ui";
+import { SaveBar, useUnsaved } from "../common/Unsaved";
 
 export function TrialCard({ orgId, recipe, canEdit }: { orgId: string; recipe: Recipe; canEdit: boolean }) {
   const [note, setNote] = useState(recipe.trialNote ?? "");
@@ -18,6 +19,9 @@ export function TrialCard({ orgId, recipe, canEdit }: { orgId: string; recipe: R
       setBase(next);
     }
   }, [recipe.trialNote, base]);
+
+  const dirty = canEdit && !!recipe.trial && note.trim() !== (recipe.trialNote ?? "").trim();
+  useUnsaved(dirty);
 
   async function send(p: { trial: boolean; trialNote?: string }, done: string) {
     setBusy(true);
@@ -44,7 +48,6 @@ export function TrialCard({ orgId, recipe, canEdit }: { orgId: string; recipe: R
     );
   }
 
-  const dirty = note.trim() !== (recipe.trialNote ?? "").trim();
   const at = recipe.trialAt ? new Date(recipe.trialAt).toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" }) : "";
   return (
     <section className="space-y-2 rounded-2xl border border-warn bg-warn-soft/40 p-4 text-sm">
@@ -64,6 +67,7 @@ export function TrialCard({ orgId, recipe, canEdit }: { orgId: string; recipe: R
         </>
       ) : <p className="whitespace-pre-wrap">{recipe.trialNote || "メモはまだありません。"}</p>}
       {msg && <p className="text-xs text-ink-soft">{msg}</p>}
+      <SaveBar nav show={dirty} busy={busy} onSave={() => send({ trial: true, trialNote: note }, "メモを保存しました。")} label="メモを保存" note="試作のメモを書きました（まだ保存していません）" />
     </section>
   );
 }

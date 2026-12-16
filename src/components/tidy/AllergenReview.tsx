@@ -1,5 +1,6 @@
 // アレルゲンの確認：まだ確かめていない材料に、名前から推定した候補を付けて並べ、まとめて確定する
 import { useEffect, useMemo, useState } from "react";
+import { SaveBar, useUnsaved } from "../common/Unsaved";
 import { ALLERGENS, allergenName, sortAllergens, type AllergenId } from "@shared/allergens";
 import { categorySuspect, dropCategoryHits, needsPackageCheck, suggestAllergens } from "@shared/allergenGuess";
 import { Link } from "react-router-dom";
@@ -15,6 +16,9 @@ export function AllergenReview({ orgId, list, usedIn }: { orgId: string; list: I
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  // 候補を押して直したら「保存していない」（はじめから付けた推定だけなら出さない）
+  const [touched, setTouched] = useState(false);
+  useUnsaved(touched);
 
   // 初めて出た材料には、いまの値＋推定を入れておく（押して外せる）
   useEffect(() => {
@@ -33,10 +37,10 @@ export function AllergenReview({ orgId, list, usedIn }: { orgId: string; list: I
 
   if (!list.length) return <p className="text-sm text-muted">すべての材料のアレルゲンを確かめました。</p>;
 
-  const toggle = (id: string, a: AllergenId) => setPicked((p) => {
+  const toggle = (id: string, a: AllergenId) => (setTouched(true), setPicked((p) => {
     const cur = p[id] ?? [];
     return { ...p, [id]: sortAllergens(cur.includes(a) ? cur.filter((x) => x !== a) : [...cur, a]) };
-  });
+  }));
 
   async function confirmAll() {
     setBusy(true);
@@ -45,6 +49,7 @@ export function AllergenReview({ orgId, list, usedIn }: { orgId: string; list: I
       for (const i of page) {
         await saveDoc(`organizations/${orgId}/ingredients/${i.id}`, { allergens: picked[i.id] ?? i.allergens ?? [], allergensConfirmed: true });
       }
+      setTouched(false);
       setMsg(`${page.length}件を確定しました。使っているレシピのアレルゲンも計算し直します。`);
     } catch {
       setMsg("保存できなかった材料があります。もう一度お試しください。");
@@ -96,6 +101,7 @@ export function AllergenReview({ orgId, list, usedIn }: { orgId: string; list: I
       </button>
       {list.length > PAGE && <p className="text-center text-xs text-muted">残り{list.length - PAGE}件は、確定すると次に出ます。</p>}
       {msg && <p className="text-sm text-ink-soft">{msg}</p>}
+      <SaveBar nav show={touched} busy={busy} onSave={confirmAll} label={`${page.length}件を確定`} note="アレルゲンを直しました（まだ確定していません）" />
     </div>
   );
 }

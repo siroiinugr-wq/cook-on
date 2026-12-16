@@ -12,6 +12,7 @@ import { useIngredients } from "../hooks/useIngredients";
 import { useCol } from "../hooks/useData";
 import { toMatchKey } from "@shared/matchKey";
 import { newId, removeDoc, saveDoc } from "../lib/store";
+import { SaveBar, sameValue, useUnsaved } from "../components/common/Unsaved";
 import { buildRecipeLabel, labelData, labelInfoFor, type BuiltLabel, type LabelData } from "../lib/labelBuild";
 import { PageHead } from "../components/common/Layout";
 import { Icon } from "../components/common/Icon";
@@ -117,6 +118,13 @@ export function LabelsPage() {
     if (Object.keys(p).length) setAssort({ ...assort, ...p });
   }, [mode, assort, items.length, auto, org.settings]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 呼び出したよく使う詰め合わせを直したら、下に「上書き保存」を出す（保存せずに移るときは確かめる）
+  const savedSet = setId ? sets.list.find((s) => s.id === setId) : undefined;
+  const setInfo = (i: Partial<LabelInfo> | null | undefined) => i ? { productName: i.productName, content: i.content, expiryKind: i.expiryKind, expiryDays: i.expiryDays, storage: i.storage, dateOutside: i.dateOutside, datePrint: i.datePrint } : null;
+  const setDirty = mode === "assort" && !!savedSet && !!assort && !sameValue({ rows, info: setInfo(assort) }, { rows: savedSet.rows, info: setInfo(savedSet.info) });
+  useUnsaved(setDirty);
+  const [savingSet, setSavingSet] = useState(false);
+
   const unused = recipes.filter((r) => !rows.some((x) => x.recipeId === r.id));
   const setRow = (i: number, p: Partial<Row>) => setRows((cur) => cur.map((x, j) => (j === i ? { ...x, ...p } : x)));
 
@@ -184,6 +192,7 @@ export function LabelsPage() {
     const name = setName.trim() || assort.productName;
     const id = !asNew && setId ? setId : newId(`organizations/${orgId}/labelSets`);
     const { productName, content, expiryKind, expiryDays, storage, dateOutside, datePrint } = assort;
+    setSavingSet(true);
     try {
       await saveDoc(`organizations/${orgId}/labelSets/${id}`, clean({ name: name.slice(0, 40), rows: rows.slice(0, 20), info: { productName, content, expiryKind, expiryDays, storage, dateOutside, datePrint } }), { merge: false });
       setSetId(id);
@@ -191,6 +200,8 @@ export function LabelsPage() {
       setMsg(`「${name}」を保存しました。次から上の一覧で呼び出せます。`);
     } catch {
       setMsg("保存できませんでした。");
+    } finally {
+      setSavingSet(false);
     }
   }
   async function drop(s: LabelSet) {
@@ -332,6 +343,8 @@ export function LabelsPage() {
           {mode === "each" && shown.length > 0 && <p className="text-xs text-muted">画像（PNG・SVG）は、上の商品ごとのボタンで書き出せます。</p>}
         </section>
       </div>
+      <SaveBar show={setDirty} busy={savingSet} onSave={() => save(false)} label="上書き保存" note={`「${savedSet?.name ?? ""}」を直しました（まだ保存していません）`} />
+      {setDirty && <div className="h-20" />}
       {printing && <PrintGrid labels={labels} paper={paper} start={start} adjust={adjust} test={test} />}
     </div>
   );

@@ -28,6 +28,7 @@ import { StepsEditor } from "../components/recipe/edit/StepsEditor";
 import { numText } from "../lib/num";
 import { NumInput } from "../components/common/NumInput";
 import { IngredientSheet } from "../components/ingredient/IngredientSheet";
+import { sameValue, useUnsaved } from "../components/common/Unsaved";
 import { clearDraft, draftKey, loadDraft, resumeUrl, stashDraft } from "../lib/recipeDraft";
 
 type Draft = Omit<RecipeInput, "items">;
@@ -84,6 +85,12 @@ function RecipeEditor() {
   }, [pendingIng, ings.byId]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  // 保存忘れの確認：読み込んだときの内容と比べる。新しいレシピ・寄り道から戻った書きかけは、保存するまでずっと「保存していない」
+  const now = useMemo(() => (draft ? { draft, rows: rows.map(({ _k, ...r }) => r), tagText, trial } : null), [draft, rows, tagText, trial]);
+  const [base, setBase] = useState<typeof now>(null);
+  useEffect(() => { if (now && !base) setBase(now); }, [now, base]);
+  const dirty = !!now && (!id || !!resume || (!!base && !sameValue(now, base)) || !!note.trim());
+  const pass = useUnsaved(dirty);
   const photoDir = useMemo(() => `orgs/${orgId}/recipes/${id ?? newId(`organizations/${orgId}/recipes`)}`, [orgId, id]);
 
   function start(input: RecipeInput) {
@@ -107,6 +114,7 @@ function RecipeEditor() {
   /** 書きかけをしまってから別の画面へ（保存したら resume=1 でここへ戻る） */
   function leave(to: string) {
     if (draft) stashDraft<Draft, Row>(dKey, { draft, rows, tagText, note, trial });
+    pass();
     nav(to);
   }
   const here = resumeUrl(loc.pathname + loc.search.replace(/[?&]resume=1/, "").replace(/^&/, "?"));
@@ -173,6 +181,7 @@ function RecipeEditor() {
         await saveDoc(`organizations/${orgId}/ingredients/${forIng.id}`, { madeFrom: r.recipeId, ...p });
       }
       clearDraft(dKey);
+      pass();
       // 書きかけのレシピから寄り道して来たときは、そのレシピへ戻る（材料の値段が入った状態で続けられる）
       const from = sp.get("from");
       if (forIng && from && from.startsWith("/recipes/")) nav(from, { replace: true });
@@ -284,7 +293,8 @@ function RecipeEditor() {
           {seeMoney ? <div className="min-w-0 flex-1 text-sm">
             <p>1個 <b>{yen(per)}</b>{missing > 0 && <span className="ml-1 text-xs text-warn-strong">（{missing}件 未計算）</span>}</p>
             <RateBadge rate={costRate(per, d.sellingPrice)} target={d.targetCostRate ?? org.settings.targetCostRate} />
-          </div> : <div className="flex-1" />}
+          </div> : <div className="flex-1 text-sm font-bold text-warn-strong">{dirty ? "まだ保存していません" : ""}</div>}
+          {seeMoney && dirty && <span className="text-xs font-bold text-warn-strong">未保存</span>}
           <button onClick={save} disabled={busy || !d.name.trim()} className={ui.primary}>{busy ? "保存しています…" : "保存する"}</button>
         </div>
         {err && <p className="mx-auto mt-1 max-w-3xl text-sm text-ng">{err}</p>}

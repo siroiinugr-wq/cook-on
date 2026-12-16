@@ -1,5 +1,6 @@
 // 材料の登録・編集。仕入れ値を変えると、使っているレシピの原価が自動で計算し直され、目標を超えたらお知らせが出る
 import { useState, type ReactNode } from "react";
+import { SaveBar, sameValue, useUnsaved } from "../common/Unsaved";
 import { Link } from "react-router-dom";
 import { ALLERGENS, allergenName, type AllergenId } from "@shared/allergens";
 import { fromExTax, PRICE_TAX_OPTIONS, toExTax, unitCostPerGram, yen } from "@shared/cost";
@@ -72,6 +73,10 @@ export function IngredientSheet({ orgId, uid, ing, usedIn, usedBy = [], recipes 
   const made = madeRecipe && ingById ? madeFromPatch(madeRecipe.items, ingById) : null;
   const shownD = made ? { ...d, ...made } : d;
   const perG = unitCostPerGram(shownD);
+  // 開いたときと比べて直していれば、下に保存ボタンを出し、閉じる・移る前に確かめる
+  const [init] = useState(() => ({ d, nutText }));
+  const dirty = !sameValue({ d, nutText }, init);
+  const pass = useUnsaved(dirty);
   const toggle = (a: AllergenId) => set({ allergens: d.allergens.includes(a) ? d.allergens.filter((x) => x !== a) : [...d.allergens, a] });
 
   async function save() {
@@ -99,6 +104,7 @@ export function IngredientSheet({ orgId, uid, ing, usedIn, usedBy = [], recipes 
       };
       if (ing) await saveDoc(`organizations/${orgId}/ingredients/${ing.id}`, data);
       else await createIngredient(orgId, uid, data);
+      pass();
       onClose();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "保存できませんでした。");
@@ -124,13 +130,14 @@ export function IngredientSheet({ orgId, uid, ing, usedIn, usedBy = [], recipes 
     const ok = await confirm({ title: `「${ing.name}」を消しますか？`, body: usedIn ? `${usedIn}件のレシピで使っています。レシピには名前が残りますが、原価とアレルゲンに入らなくなります。` : "元に戻せません。", ok: "消す" });
     if (!ok) return;
     await removeDoc(`organizations/${orgId}/ingredients/${ing.id}`);
+    pass();
     onClose();
   }
 
   const input = ui.input;
   if (asProduct && ing) return <ProductForm from={ing} onClose={() => setAsProduct(false)} onDone={() => onClose()} />;
   return (
-    <Sheet title={ing ? "材料を編集" : "材料を登録"} onClose={onClose}>
+    <Sheet title={ing ? "材料を編集" : "材料を登録"} onClose={onClose} dirty={dirty}>
       <div className="space-y-4">
         <div className="flex items-end gap-3">
           <label className="block flex-1 space-y-1"><span className={ui.label}>材料名</span><input className={input} value={d.name} maxLength={60} onChange={(e) => set({ name: e.target.value })} /></label>
@@ -237,7 +244,9 @@ export function IngredientSheet({ orgId, uid, ing, usedIn, usedBy = [], recipes 
           </div>
         )}
         {err && <p className="text-sm text-ng">{err}</p>}
-        <button disabled={busy || !d.name.trim()} onClick={save} className={`w-full ${ui.primary}`}>{busy ? "保存しています…" : "保存する"}</button>
+        {dirty
+          ? <SaveBar sheet show busy={busy} disabled={!d.name.trim()} onSave={save} note={d.name.trim() ? "まだ保存していません" : "名前を入れると保存できます"} />
+          : <button disabled={busy || !d.name.trim()} onClick={save} className={`w-full ${ui.primary}`}>{busy ? "保存しています…" : "保存する"}</button>}
         {ing && <button onClick={remove} className={`w-full ${ui.quiet} text-ng`}>この材料を消す</button>}
       </div>
     </Sheet>

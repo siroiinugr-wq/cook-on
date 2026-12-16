@@ -4,6 +4,7 @@ import { DEFAULT_BRANDING, type Branding } from "@shared/types";
 import { uploadLogo } from "../../lib/photos";
 import { saveDoc } from "../../lib/store";
 import { ui } from "../common/ui";
+import { SaveBar, sameValue, useUnsaved } from "../common/Unsaved";
 
 const PRESETS = ["#d97757", "#8b5e3c", "#c2185b", "#2e7d32", "#1565c0", "#6d4c41", "#455a64"];
 
@@ -12,6 +13,9 @@ export function BrandSection({ orgId, brand }: { orgId: string; brand: Branding 
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const set = (p: Partial<Branding>) => setB((cur) => ({ ...cur, ...p }));
+  const dirty = !sameValue({ appName: b.appName, logoUrl: b.logoUrl, primaryColor: b.primaryColor }, { appName: brand.appName, logoUrl: brand.logoUrl, primaryColor: brand.primaryColor });
+  useUnsaved(dirty);
+  const [saving, setSaving] = useState(false);
 
   async function logo(f: File | undefined) {
     if (!f) return;
@@ -28,11 +32,14 @@ export function BrandSection({ orgId, brand }: { orgId: string; brand: Branding 
 
   async function save() {
     setMsg("");
+    setSaving(true);
     try {
       await saveDoc(`organizations/${orgId}/public/branding`, { appName: b.appName.trim().slice(0, 30) || DEFAULT_BRANDING.appName, logoUrl: b.logoUrl, primaryColor: b.primaryColor }, { merge: false, stamp: false });
       setMsg("保存しました。");
     } catch {
       setMsg("保存できませんでした。");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -61,6 +68,7 @@ export function BrandSection({ orgId, brand }: { orgId: string; brand: Branding 
       </div>
       <button onClick={save} disabled={busy} className={`w-full ${ui.primary}`}>保存する</button>
       {msg && <p className="text-sm text-ink-soft">{msg}</p>}
+      <SaveBar nav show={dirty} busy={saving || busy} onSave={save} note="ブランドを直しました（まだ保存していません）" />
       <p className="text-xs text-muted">自社のドメイン（例：recipe.お店.jp）で開けるようにするには、運営にご連絡ください。</p>
     </section>
   );

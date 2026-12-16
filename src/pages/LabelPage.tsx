@@ -24,6 +24,7 @@ import { NutritionFill } from "../components/recipe/NutritionFill";
 import { useNutritionOf } from "../hooks/useRecipeNutrition";
 import { NumInput } from "../components/common/NumInput";
 import { StorageField } from "../components/label/StorageField";
+import { SaveBar, sameValue, useUnsaved } from "../components/common/Unsaved";
 
 const PAPER_KEY = "cookon-labelPaper";
 export const readPaper = () => { try { return localStorage.getItem(PAPER_KEY); } catch { return null; } };
@@ -44,6 +45,7 @@ export function LabelPage() {
   const [start, setStart] = useState(1);
   const [info, setInfo] = useState<LabelInfo | null>(null);
   const [msg, setMsg] = useState("");
+  const [saving, setSaving] = useState(false);
   const { printing, test, print, printTest } = usePrinting();
   const [adjust, setAdjust] = usePrintAdjust();
   const confirm = useConfirm();
@@ -53,6 +55,11 @@ export function LabelPage() {
     if (!recipe || info) return;
     setInfo(labelInfoFor(recipe, org.settings));
   }, [recipe, info, org.settings]);
+
+  // レシピに覚えている内容と比べて、直していれば「保存していない」
+  const saved = useMemo(() => (recipe ? labelInfoFor(recipe, org.settings) : null), [recipe, org.settings]);
+  const dirty = canEdit && !!info && !!saved && !sameValue(info, saved);
+  useUnsaved(dirty);
 
   const built = useMemo(() => (recipe ? buildRecipeLabel(recipe, ings.byId, recipeById, org.settings) : null), [recipe, ings.byId, recipeById, org.settings]);
 
@@ -78,11 +85,14 @@ export function LabelPage() {
 
   async function remember() {
     setMsg("");
+    setSaving(true);
     try {
       await call("saveRecipe", { orgId, recipeId: recipe!.id, recipe: { ...recipe, labelInfo: info }, note: "ラベルの内容を更新" });
       setMsg("レシピに覚えました。次からこの内容で始まります。");
     } catch (e) {
       setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -178,7 +188,9 @@ export function LabelPage() {
             <label className="space-y-1"><span className={ui.label}>製造者の名前</span><input className={input} value={info.manufacturer} onChange={(e) => set({ manufacturer: e.target.value })} /></label>
             <label className="space-y-1"><span className={ui.label}>製造者の住所（必須）</span><input className={input} value={info.manufacturerAddress ?? ""} placeholder="都道府県から" onChange={(e) => set({ manufacturerAddress: e.target.value })} /></label>
           </div>
-          {canEdit && <button className="text-sm text-clay-strong underline" onClick={remember}>このラベルの内容（保存方法・期限など）をこの商品に覚える（まとめて印刷でも使います）</button>}
+          {canEdit && (dirty
+            ? <p className="text-sm text-warn-strong">直した内容は、下の「この商品に保存」でレシピに覚えます（次に開いたとき・まとめて印刷でも使います）。</p>
+            : <p className="text-xs text-muted">ラベルの内容（保存方法・期限など）はこの商品に覚えてあります。直すと下に保存ボタンが出ます。</p>)}
           {msg && <p className="text-sm text-ink-soft">{msg}</p>}
         </section>
         <section className={`${ui.card} space-y-2`}>
@@ -207,6 +219,8 @@ export function LabelPage() {
         </p>
       </div>
 
+      <SaveBar show={dirty} busy={saving} onSave={remember} label="この商品に保存" note="ラベルの内容を直しました（まだ保存していません）" />
+      {dirty && <div className="h-20" />}
       {printing && <PrintGrid labels={Array.from({ length: copies }, () => data)} paper={paper} start={start} adjust={adjust} test={test} />}
     </div>
   );
