@@ -110,6 +110,8 @@ export interface Recipe {
   yield: RecipeYield;
   /** 売価（税抜・円）。未定なら null。原価率は税抜の売価で計算する */
   sellingPrice: number | null;
+  /** 売価の税率（0.08 持ち帰り・0.1 店内）。無ければお店の既定（settings.sellTaxRate）。税込のお店はこの税率で税込を出す（shared/sellPrice.ts） */
+  sellingTaxRate?: number | null;
   /** 目標原価率（0〜1）。無ければ店舗の既定 */
   targetCostRate: number | null;
   memo?: string;

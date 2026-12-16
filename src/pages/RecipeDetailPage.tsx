@@ -88,7 +88,7 @@ export function RecipeDetailPage() {
       {seeMoney && (
         <section className="space-y-2">
           <h2 className="font-bold">単価</h2>
-          <CostPanel recipe={recipe} byId={ings.byId} pack={pack.ctx} defaultTarget={org.settings.targetCostRate} />
+          <CostPanel recipe={recipe} byId={ings.byId} pack={pack.ctx} defaultTarget={org.settings.targetCostRate} sell={org.settings} />
         </section>
       )}
 

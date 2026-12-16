@@ -6,6 +6,7 @@ import { costCacheOf } from "./cost";
 import { calcPackaging, EMPTY_PACK, packagingRefs, sanitizePackLines, type PackCtx } from "./packaging";
 import type { Ingredient, Recipe, RecipeItem, RecipeStep } from "./types";
 import { isUnit } from "./units";
+import { cleanSellRate } from "./sellPrice";
 
 export const RECIPE_LIMITS = { name: 60, items: 80, steps: 40, stepText: 400, tags: 15, tag: 20, memo: 1000, photos: 6 } as const;
 
@@ -15,6 +16,7 @@ export type RecipeInput = Pick<Recipe, "name" | "category" | "tags" | "items" | 
   photos?: string[];
   labelInfo?: Recipe["labelInfo"];
   packaging?: Recipe["packaging"];
+  sellingTaxRate?: number | null;
 };
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -58,6 +60,7 @@ export function sanitizeRecipe(raw: unknown): RecipeInput | string {
     steps,
     yield: { pieces: pieces && pieces > 0 ? pieces : 1, gramsPerPiece: num(y.gramsPerPiece) },
     sellingPrice: price !== null && price > 0 ? price : null,
+    sellingTaxRate: cleanSellRate(r.sellingTaxRate),
     targetCostRate: target !== null && target > 0 && target < 1 ? target : null,
     memo: str(r.memo, RECIPE_LIMITS.memo),
     photos: (Array.isArray(r.photos) ? r.photos : []).filter((p): p is string => typeof p === "string" && p.length > 0 && (p.length <= 300 || (p.startsWith("data:image/") && p.length <= 400_000))).slice(0, RECIPE_LIMITS.photos),

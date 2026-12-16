@@ -71,7 +71,7 @@ export async function writeRecipe(orgId: string, recipeId: string | null, input:
 async function keepMoney(orgId: string, recipeId: string | null, input: RecipeInput, staff: boolean): Promise<RecipeInput> {
   if (!staff) return input;
   const cur = recipeId ? (await getFirestore().doc(`organizations/${orgId}/recipes/${recipeId}`).get()).data() : undefined;
-  const out: Record<string, unknown> = { ...input, sellingPrice: null, targetCostRate: null, packaging: [] };
+  const out: Record<string, unknown> = { ...input, sellingPrice: null, sellingTaxRate: null, targetCostRate: null, packaging: [] };
   if (cur) for (const k of RECIPE_KEEP_ON_STAFF_SAVE) if (cur[k] !== undefined) out[k] = cur[k];
   return out as unknown as RecipeInput;
 }
