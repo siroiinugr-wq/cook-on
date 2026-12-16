@@ -56,6 +56,7 @@ productSizes/{照合キー}                     ネットで確かめた商品�
 - **AIの原価（トークン・円・モデル）は店舗が読める `creditLedger` に書かない。** `aiRequests` だけ。お客さまに見せる文にもAIの料金・トークンを書かない
 - 名寄せは「無料の照合（完全一致・覚えた別名・似た名前）→ 決まらないものだけAIが候補から選ぶ」。AIは候補に無い id を返しても捨てる
 - 売価と原価率は **税抜**。税込は表示のときだけ（`TAX_RATES`）
+- **売価の税込・税抜（2026-12-16）**：お店の設定 `settings.sellPriceMode`（`ex` 税抜で入れて見せる／`in` 税込で入れて見せる、既定は税抜）と主な税率 `settings.sellTaxRate`（0.08 持ち帰り・0.1 店内）。レシピごとに `Recipe.sellingTaxRate`（null＝お店の既定）。**`sellingPrice` はいつも税抜で保存**し、税込のお店は入れた値を税率で割って保存・見せるときに戻す（`shared/sellPrice.ts` の `sellFromInput`・`sellShown`、税込300円→税抜277.78→300円に戻る）。逆算（`suggestSell`）は税込のお店なら税込を10円単位に。売価を出す画面は必ず `sellShown` を通す
 - レシピは画面から直接書けない（ルールで拒否）。`saveRecipe` が検索用の列（`ingredientIds`・`allergens`・`costCache`）を作り直し、前の版を `versions` に写す
 - 包装（`shared/packaging.ts`）：レシピの `packaging` に「1個あたり」でセットか資材を付ける。`costCache.perPiece` は材料＋包装（`packagingPerPiece` が包装の分）。資材の値段やセットの中身を変えると `onPackagingWritten`・`onPackagingSetWritten`（`recipes/packagingAlert.ts`）がレシピの `packagingIds`・`packagingSetIds` で探して計算し直す。計算し直しの本体は `costAlert.ts` の `recalcRecipes`（材料と共通）
 - 材料の値段を変えると `onIngredientWritten` が使っているレシピの原価を計算し直し、目標を初めて超えたら `alerts` に書く

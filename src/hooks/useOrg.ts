@@ -1,11 +1,16 @@
 // いま開いている店舗の情報（名前・クレジット残高・設定）
 import { DEFAULT_TARGET_RATE } from "@shared/cost";
 import type { RoleNames } from "@shared/roles";
+import { sellSettingsOf, type SellMode, type SellTaxRate } from "@shared/sellPrice";
 import { toDate } from "../lib/store";
 import { useDoc } from "./useData";
 
 export interface OrgSettings {
   targetCostRate: number;
+  /** 売価を税抜で入れて見せるか（ex）、税込で入れて見せるか（in）。保存と計算はいつも税抜（shared/sellPrice.ts） */
+  sellPriceMode: SellMode;
+  /** 売価の主な税率（持ち帰り8%・店内10%）。レシピごとに上書きできる（Recipe.sellingTaxRate） */
+  sellTaxRate: SellTaxRate;
   /** ラベルの「製造者」の名前 */
   manufacturer: string;
   /** ラベルの製造者の住所（食品表示に必要。空ならラベルを印刷できない） */
@@ -59,6 +64,7 @@ export function useOrg(orgId: string) {
     keiriLink: k ? { createdAt: toDate(k.createdAt), lastAt: toDate(k.lastAt), count: Number(k.count ?? 0), sender: String(k.sender ?? "") } : null,
     settings: {
       targetCostRate: s.targetCostRate || DEFAULT_TARGET_RATE,
+      ...sellSettingsOf(s),
       manufacturer: s.manufacturer ?? data?.name ?? "",
       manufacturerAddress: s.manufacturerAddress ?? "",
       includeRecommendedAllergens: s.includeRecommendedAllergens !== false,

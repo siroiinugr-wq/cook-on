@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { allergenName } from "@shared/allergens";
 import { yen } from "@shared/cost";
+import { sellRateOf, sellShown } from "@shared/sellPrice";
 import { isPlaceholderName } from "@shared/tidy";
 import type { Recipe } from "@shared/types";
 import { useOrgCtx } from "../contexts/OrgContext";
@@ -112,6 +113,9 @@ export function RecipesPage() {
 }
 
 function RecipeRow({ r, target, homemade, money }: { r: Recipe; target: number; homemade: boolean; money: boolean }) {
+  // 売価はお店の設定の形（税抜か税込）で見せる
+  const { org } = useOrgCtx();
+  const mode = org.settings.sellPriceMode;
   return (
     <li>
       <Link to={`/recipes/${r.id}`} className={`${ui.card} flex gap-3 py-3`}>
@@ -125,7 +129,7 @@ function RecipeRow({ r, target, homemade, money }: { r: Recipe; target: number; 
           {money && <div className="flex flex-wrap items-center gap-1.5 text-xs">
             {homemade ? <span className="text-ink-soft">1ロット {yen(r.costCache?.total)}</span> : <>
               <span className="text-ink-soft">1個 {yen(r.costCache?.perPiece)}</span>
-              {r.sellingPrice ? <span className="text-muted">／ 売価 {yen(r.sellingPrice)}</span> : null}
+              {r.sellingPrice ? <span className="text-muted">／ 売価 {yen(sellShown(r.sellingPrice, mode, sellRateOf(r, org.settings)))}{mode === "in" ? "（税込）" : ""}</span> : null}
               <RateBadge rate={r.costCache?.rate ?? null} target={r.targetCostRate ?? target} />
             </>}
             {!!r.costCache?.missing && <span className="rounded-full bg-warn-soft px-2 py-0.5 text-warn-strong">単価なし {r.costCache.missing}</span>}
