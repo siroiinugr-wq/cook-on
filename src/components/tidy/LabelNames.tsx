@@ -1,6 +1,8 @@
 // ラベル（品質表示）の名前：お店の呼び方（キビ糖・発酵バター）を、一括表示の一般的な名前（きび砂糖・バター）に直す。
 // AIが案を出し（20件で1クレジット）、人が一覧で直してまとめて確定する。AIを使わず手で入れてもよい
 import { useMemo, useState } from "react";
+import { useKept } from "../../hooks/useKept";
+import { KeptNotice } from "../common/KeptNotice";
 import { labelNameCredits, LABEL_NAME_MAX } from "@shared/credits";
 import type { Ingredient } from "@shared/types";
 import { call, newRequestId, saveDoc } from "../../lib/store";
@@ -14,7 +16,8 @@ type Row = { label: string; additive: boolean; low?: boolean };
 export function LabelNames({ orgId, list, usedIn, credits }: { orgId: string; list: Ingredient[]; usedIn: Map<string, number>; credits: number }) {
   const [all, setAll] = useState(false);
   const targets = useMemo(() => (all ? list : list.filter((i) => !i.labelName?.trim())).slice(0, LABEL_NAME_MAX), [list, all]);
-  const [rows, setRows] = useState<Record<string, Row>>({});
+  // AIの案と手で直した分は、確定するまで端末に残す（画面を離れても消えない）
+  const [rows, setRows, dropRows, keptAt] = useKept<Record<string, Row>>(`${orgId}:labelNames`, {});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const run = useCreditAction(credits);
@@ -64,6 +67,7 @@ export function LabelNames({ orgId, list, usedIn, credits }: { orgId: string; li
 
   return (
     <div className="space-y-3">
+      <KeptNotice at={keptAt} onDrop={dropRows} />
       <p className="text-xs text-muted">
         ラベルの「原材料名」には、お店の呼び方ではなく一般的な名前を書きます（薄力粉→小麦粉、全卵→鶏卵、発酵バター→バター）。
         添加物（ベーキングパウダーなど）は「／」のあとに用途名で書きます。

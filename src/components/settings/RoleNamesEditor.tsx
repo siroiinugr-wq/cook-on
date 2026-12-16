@@ -7,12 +7,16 @@ import { useOrgCtx } from "../../contexts/OrgContext";
 import { errorText, saveDoc } from "../../lib/store";
 import { Accordion } from "../common/Accordion";
 import { ui } from "../common/ui";
+import { SaveBar, sameValue, useUnsaved } from "../common/Unsaved";
 
 export function RoleNamesEditor({ orgId }: { orgId: string }) {
   const { org } = useOrgCtx();
   const [names, setNames] = useState<RoleNames>(org.settings.roleNames);
   const [msg, setMsg] = useState("");
   const set = (r: keyof RoleNames, v: string) => setNames((cur) => ({ ...cur, [r]: v.slice(0, ROLE_NAME_MAX) }));
+  const trimmed = (n: RoleNames) => Object.fromEntries(Object.entries(n).map(([k, v]) => [k, (v ?? "").trim()]).filter(([, v]) => v));
+  const dirty = !sameValue(trimmed(names), trimmed(org.settings.roleNames));
+  useUnsaved(dirty);
   const save = async () => {
     setMsg("");
     const clean = Object.fromEntries(Object.entries(names).map(([k, v]) => [k, (v ?? "").trim()]).filter(([, v]) => v)) as RoleNames;
@@ -36,6 +40,7 @@ export function RoleNamesEditor({ orgId }: { orgId: string }) {
         ))}
         <button onClick={save} className={`w-full ${ui.secondary}`}>呼び方を保存する</button>
         {msg && <p className="text-xs text-ink-soft">{msg}</p>}
+        <SaveBar nav show={dirty} onSave={save} note="役割の呼び方を直しました（まだ保存していません）" />
       </div>
     </Accordion>
   );

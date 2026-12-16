@@ -1,5 +1,6 @@
 // 包装セットを作る・直す（例：10cm袋1枚＋脱酸素剤30 1個＋シール1枚）。レシピにはセットごと「1個あたり」で付ける
 import { useState } from "react";
+import { SaveBar, sameValue, useUnsaved } from "../common/Unsaved";
 import { yen } from "@shared/cost";
 import { PACK_LIMITS, packUnitCost, setCost } from "@shared/packaging";
 import type { PackagingMaterial, PackagingSet, PackSetItem } from "@shared/types";
@@ -25,6 +26,9 @@ export function PackSetSheet({ orgId, uid, set, materials, usedIn, onClose }: Pr
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const confirm = useConfirm();
+  const [init] = useState(() => ({ name, items }));
+  const dirty = !sameValue({ name, items }, init);
+  const pass = useUnsaved(dirty);
   const matById = new Map(materials.map((m) => [m.id, m]));
   const total = setCost({ items }, matById);
   const left = materials.filter((m) => !items.some((it) => it.packagingId === m.id));
@@ -45,6 +49,7 @@ export function PackSetSheet({ orgId, uid, set, materials, usedIn, onClose }: Pr
       const data = { name: name.trim(), items: clean };
       if (set) await saveDoc(`${path}/${set.id}`, data);
       else await saveDoc(`${path}/${newId(path)}`, { ...data, createdBy: uid }, { merge: false });
+      pass();
       onClose();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "保存できませんでした。");
@@ -57,11 +62,12 @@ export function PackSetSheet({ orgId, uid, set, materials, usedIn, onClose }: Pr
     const ok = await confirm({ title: `「${set.name}」を消しますか？`, body: usedIn ? `${usedIn}件のレシピで使っています。消すと、その包装は原価に入らなくなります。` : "資材は消えません。", ok: "消す" });
     if (!ok) return;
     await removeDoc(`organizations/${orgId}/packagingSets/${set.id}`);
+    pass();
     onClose();
   }
 
   return (
-    <Sheet title={set ? "包装セットを編集" : "包装セットを作る"} onClose={onClose}>
+    <Sheet title={set ? "包装セットを編集" : "包装セットを作る"} onClose={onClose} dirty={dirty}>
       <div className="space-y-4">
         <label className="block space-y-1"><span className={ui.label}>セットの名前</span>
           <input className={ui.input} value={name} maxLength={60} placeholder="焼き菓子の個包装（10cm袋）" onChange={(e) => setName(e.target.value)} /></label>
@@ -94,7 +100,9 @@ export function PackSetSheet({ orgId, uid, set, materials, usedIn, onClose }: Pr
         </p>
         {set && usedIn > 0 && <p className="text-xs text-muted">{usedIn}件のレシピで使っています。中身を変えると、そのレシピの原価も自動で計算し直します。</p>}
         {err && <p className="text-sm text-ng">{err}</p>}
-        <button disabled={busy || !name.trim() || !items.length} onClick={save} className={`w-full ${ui.primary}`}>{busy ? "保存しています…" : "保存する"}</button>
+        {dirty
+          ? <SaveBar sheet show busy={busy} disabled={!name.trim() || !items.length} onSave={save} note={!name.trim() || !items.length ? "名前と中身を入れると保存できます" : "まだ保存していません"} />
+          : <button disabled={busy || !name.trim() || !items.length} onClick={save} className={`w-full ${ui.primary}`}>{busy ? "保存しています…" : "保存する"}</button>}
         {set && <button onClick={remove} className={`w-full ${ui.quiet} text-ng`}>このセットを消す</button>}
       </div>
     </Sheet>

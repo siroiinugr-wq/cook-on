@@ -1,5 +1,6 @@
 // データの整理のうち、レシピを直すもの：何個分・名前・同じ材料の行。保存は tidyRecipes（前の版は履歴に残る）
 import { useState } from "react";
+import { SaveBar, useUnsaved } from "../common/Unsaved";
 import { Link } from "react-router-dom";
 import type { Recipe } from "@shared/types";
 import { call } from "../../lib/store";
@@ -38,6 +39,8 @@ function useSend(orgId: string) {
 export function PiecesFix({ orgId, rows }: { orgId: string; rows: { r: Recipe; grams: number; guess: number | null }[] }) {
   const [vals, setVals] = useState<Record<string, string>>({});
   const { busy, msg, run } = useSend(orgId);
+  const typed = Object.values(vals).some((v) => v);
+  useUnsaved(typed);
   if (!rows.length) return <p className="text-sm text-muted">見直しが必要なレシピはありません。</p>;
   const val = (x: { r: Recipe; guess: number | null }) => vals[x.r.id] ?? (x.guess ? String(x.guess) : "");
   const patches = rows.flatMap((x) => {
@@ -57,7 +60,8 @@ export function PiecesFix({ orgId, rows }: { orgId: string; rows: { r: Recipe; g
           </li>
         ))}
       </ul>
-      <button disabled={busy || !patches.length} onClick={() => run(patches)} className={`w-full ${ui.primary}`}>{busy ? "保存しています…" : `入れた${patches.length}件を保存する`}</button>
+      <button disabled={busy || !patches.length} onClick={() => run(patches).then(() => setVals({}))} className={`w-full ${ui.primary}`}>{busy ? "保存しています…" : `入れた${patches.length}件を保存する`}</button>
+      <SaveBar nav show={typed && patches.length > 0} busy={busy} onSave={() => run(patches).then(() => setVals({}))} label={`${patches.length}件を保存`} note="何個分を入れました（まだ保存していません）" />
       {msg && <p className="text-sm text-ink-soft">{msg}</p>}
     </div>
   );
@@ -68,6 +72,8 @@ export function NamesFix({ orgId, list }: { orgId: string; list: Recipe[] }) {
   const [names, setNames] = useState<Record<string, string>>({});
   const [hidden, setHidden] = useState<string[]>([]);
   const { busy, msg, run } = useSend(orgId);
+  const typedNames = Object.values(names).some((v) => v.trim());
+  useUnsaved(typedNames);
   const shown = list.filter((r) => !hidden.includes(r.id));
   if (!shown.length) return <p className="text-sm text-muted">見直しが必要なレシピはありません。</p>;
   const patches = Object.entries(names).filter(([, v]) => v.trim()).map(([recipeId, name]) => ({ recipeId, name }));
@@ -93,7 +99,8 @@ export function NamesFix({ orgId, list }: { orgId: string; list: Recipe[] }) {
           </li>
         ))}
       </ul>
-      <button disabled={busy || !patches.length} onClick={() => run(patches)} className={`w-full ${ui.primary}`}>{busy ? "保存しています…" : `名前を入れた${patches.length}件を保存する`}</button>
+      <button disabled={busy || !patches.length} onClick={() => run(patches).then(() => setNames({}))} className={`w-full ${ui.primary}`}>{busy ? "保存しています…" : `名前を入れた${patches.length}件を保存する`}</button>
+      <SaveBar nav show={patches.length > 0} busy={busy} onSave={() => run(patches).then(() => setNames({}))} label={`${patches.length}件を保存`} note="レシピの名前を入れました（まだ保存していません）" />
       {msg && <p className="text-sm text-ink-soft">{msg}</p>}
     </div>
   );

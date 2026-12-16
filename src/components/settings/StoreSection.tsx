@@ -7,6 +7,7 @@ import { numText } from "../../lib/num";
 import { rateName, SELL_TAX_RATES, type SellMode, type SellTaxRate } from "@shared/sellPrice";
 import { StorageField } from "../label/StorageField";
 import { DEFAULT_STORAGE } from "@shared/label";
+import { SaveBar, sameValue, useUnsaved } from "../common/Unsaved";
 
 export function StoreSection({ orgId, org, canManage }: { orgId: string; org: Org; canManage: boolean }) {
   const [name, setName] = useState(org.name);
@@ -47,17 +48,30 @@ export function StoreSection({ orgId, org, canManage }: { orgId: string; org: Or
     setShareIng(org.settings.shareIngredients);
   }, [org.name, org.settings.targetCostRate, org.settings.sellPriceMode, org.settings.sellTaxRate, org.settings.manufacturer, org.settings.manufacturerAddress, org.settings.includeRecommendedAllergens, org.settings.shareProducts, org.settings.shareIngredients]);
 
+  // 設定にある値と比べて、直していれば下に保存ボタン
+  const st = org.settings;
+  const form = { name, rate, sellMode, sellRate, maker, address, rec, share, shareIng, kind, days, storage, outside, datePrint, nutrition, basis };
+  const base = { name: org.name, rate: String(Math.round(st.targetCostRate * 1000) / 10), sellMode: st.sellPriceMode, sellRate: st.sellTaxRate, maker: st.manufacturer, address: st.manufacturerAddress,
+    rec: st.includeRecommendedAllergens, share: st.shareProducts === true, shareIng: st.shareIngredients, kind: st.labelExpiryKind, days: String(st.labelExpiryDays), storage: st.labelStorage,
+    outside: st.labelDateOutside, datePrint: st.labelDatePrint, nutrition: st.labelNutrition, basis: st.labelNutritionBasis };
+  const dirty = canManage && !sameValue(form, base);
+  useUnsaved(dirty);
+  const [saving, setSaving] = useState(false);
+
   async function save() {
     const r = Number(rate) / 100;
     if (!name.trim()) return setMsg("店舗名を入れてください。");
     if (!(r > 0 && r < 1)) return setMsg("原価率は1〜99%で入れてください。");
     if (!maker.trim() || !address.trim()) return setMsg("ラベルの製造者は、名前と住所の両方を入れてください（食品表示に必要です）。");
+    setSaving(true);
     try {
       await saveDoc(`organizations/${orgId}`, { name: name.trim().slice(0, 40), settings: { ...org.settings, targetCostRate: r, sellPriceMode: sellMode, sellTaxRate: sellRate, manufacturer: maker.trim(), manufacturerAddress: address.trim(), includeRecommendedAllergens: rec, shareProducts: share || (org.settings.shareProducts === null ? null : false), shareIngredients: shareIng,
         labelExpiryKind: kind, labelExpiryDays: Math.max(1, Math.min(3650, Number(days) || 7)), labelStorage: storage.trim().slice(0, 120), labelDateOutside: outside, labelDatePrint: datePrint, labelNutrition: nutrition, labelNutritionBasis: basis } });
       setMsg("保存しました。");
     } catch {
       setMsg("保存できませんでした。");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -144,6 +158,7 @@ export function StoreSection({ orgId, org, canManage }: { orgId: string; org: Or
       </fieldset>
       {!canManage && <p className="text-xs text-muted">変えられるのはオーナーと管理者です。</p>}
       {msg && <p className="text-sm text-ink-soft">{msg}</p>}
+      <SaveBar nav show={dirty} busy={saving} onSave={save} note={msg && msg !== "保存しました。" ? msg : "お店・ラベルの設定を直しました（まだ保存していません）"} />
     </section>
   );
 }

@@ -1,5 +1,7 @@
 // AIに相談：原価を下げる案／この材料で作れる新しい商品の案。案を出すだけで、レシピは書き換えない（決めるのは人）
 import { useState } from "react";
+import { useKept } from "../../hooks/useKept";
+import { KeptNotice } from "../common/KeptNotice";
 import { CREDIT_COST, SUGGEST_MAX_CHARS } from "@shared/credits";
 import { yen } from "@shared/cost";
 import { call, newRequestId } from "../../lib/store";
@@ -9,11 +11,15 @@ import { ui } from "../common/ui";
 
 interface Idea { title: string; change: string; effect: string; costDiffYen?: number | null; caution?: string }
 const MODES = [{ id: "costDown", label: "原価を下げたい" }, { id: "newRecipe", label: "新しい商品を考えたい" }] as const;
+type Mode = (typeof MODES)[number]["id"];
 
 export function AiSuggest({ orgId, recipeId, credits }: { orgId: string; recipeId: string; credits: number }) {
-  const [mode, setMode] = useState<(typeof MODES)[number]["id"]>("costDown");
-  const [question, setQuestion] = useState("");
-  const [ideas, setIdeas] = useState<Idea[] | null>(null);
+  // 相談の文とAIの案は、このレシピごとに端末に残す（2クレジット使った案を、画面を離れても見返せる）
+  const [kept, setKept, dropKept, keptAt] = useKept<{ mode: Mode; question: string; ideas: Idea[] | null }>(`${orgId}:aiSuggest:${recipeId}`, { mode: "costDown", question: "", ideas: null });
+  const { mode, question, ideas } = kept;
+  const setMode = (m: Mode) => setKept((c) => ({ ...c, mode: m }));
+  const setQuestion = (q: string) => setKept((c) => ({ ...c, question: q }));
+  const setIdeas = (v: Idea[]) => setKept((c) => ({ ...c, ideas: v }));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const run = useCreditAction(credits);
@@ -50,6 +56,7 @@ export function AiSuggest({ orgId, recipeId, credits }: { orgId: string; recipeI
       {err && <p className="text-sm text-ng">{err}</p>}
       {ideas && (
         <div className="space-y-2">
+          <KeptNotice at={keptAt} onDrop={dropKept} what="相談の答え" />
           {!ideas.length && <p className="text-sm text-muted">案が出ませんでした。相談の文を変えて試してください。</p>}
           {ideas.map((x, i) => (
             <div key={i} className="space-y-1 rounded-xl border border-line p-3 text-sm">

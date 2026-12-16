@@ -1,5 +1,6 @@
 // 仕入れ値の入力：仕入れ値が空の材料を、よく使う順にその場で入れる。共有の材料に参考価格があれば1押しで入る
 import { Link } from "react-router-dom";
+import { useUnsaved } from "../common/Unsaved";
 import { RefBadge } from "../ingredient/RefBadge";
 import { useEffect, useState } from "react";
 import { fromExTax, PRICE_TAX_OPTIONS, toExTax, yen } from "@shared/cost";
@@ -125,6 +126,9 @@ function Row({ orgId, ing, uses, g }: { orgId: string; ing: Ingredient; uses: nu
   }, [ing.purchasePrice, ing.purchaseQty, ing.purchaseUnit, ing.priceTax]);
   const [busy, setBusy] = useState(false);
   const rp = g?.refPrice;
+  // 欄を直して、まだ保存していない（行ごとに保存ボタンがあるので、移る前の確認だけ）
+  const dirty = price !== startPrice || qty !== String(ing.purchaseQty || 1) || unit !== (ing.purchaseUnit || "kg") || tax !== startTax;
+  useUnsaved(dirty);
 
   async function save(p: { price: number; qty: number; unit: Unit; tax: number; ref?: boolean }) {
     setBusy(true);
@@ -156,6 +160,7 @@ function Row({ orgId, ing, uses, g }: { orgId: string; ing: Ingredient; uses: nu
         <button disabled={busy || !(n > 0) || !(q > 0)} onClick={() => save({ price: n, qty: q, unit, tax })} className="rounded-lg bg-clay px-3 py-1.5 text-sm font-bold text-white disabled:bg-line-strong">
           {ing.priceSource === "ref" && price === startPrice ? "この値段で確定" : "保存"}
         </button>
+        {dirty && <span className="text-xs font-bold text-warn-strong">未保存</span>}
       </div>
       {rp && ing.priceSource !== "ref" && (
         <button className="text-xs text-clay-strong underline" disabled={busy} onClick={() => save({ price: refPriceExTax(rp), qty: rp.qty, unit: rp.unit, tax: 0, ref: true })}>

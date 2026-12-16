@@ -3,6 +3,8 @@
 // AIの下書きは「たたき台」で、パッケージと見比べて直してから登録する。
 // 登録するとお店の材料に入る。お店の設定（shareProducts）がオンなら、みんなの既製品データベースにも入る（初めてのときに1回だけ聞く）
 import { useState } from "react";
+import { useKept } from "../../hooks/useKept";
+import { KeptNotice } from "../common/KeptNotice";
 import { ALLERGENS, type AllergenId } from "@shared/allergens";
 import { CREDIT_COST } from "@shared/credits";
 import { NUTRIENT_LABELS } from "@shared/mext";
@@ -20,18 +22,23 @@ import { ui } from "../common/ui";
 import { PackagePhotos, type PackageShots } from "./PackagePhotos";
 import { numText } from "../../lib/num";
 
+interface ProductDraft { maker: string; productName: string; text: string; allergens: AllergenId[]; nutrition: Record<string, string>; note: string }
+const EMPTY_DRAFT: ProductDraft = { maker: "", productName: "", text: "", allergens: [], nutrition: {}, note: "" };
+
 interface Guess { maker?: string; productName?: string; ingredientsText: string; allergens: AllergenId[]; nutrition?: Record<string, number>; confidence: number; note: string }
 
 /** from を渡すと、そのお店の材料を既製品にする（新しい材料は作らず、原材料・アレルゲン・写真をその材料に入れる） */
 export function ProductForm({ onClose, onDone, from }: { onClose: () => void; onDone: (msg: string) => void; from?: Ingredient }) {
   const { orgId, uid, org, isAdmin } = useOrgCtx();
-  const [maker, setMaker] = useState("");
-  const [productName, setProductName] = useState(from?.name ?? "");
-  const [text, setText] = useState("");
-  const [allergens, setAllergens] = useState<AllergenId[]>([]);
-  const [nutrition, setNutrition] = useState<Record<string, string>>({});
+  // 下書き（AIが読んだ内容と手で直した分）は登録するまで端末に残す。閉じても、次に開くと続きから（写真は残さない）
+  const [draft, setDraft, dropDraft, keptAt] = useKept<ProductDraft>(`${orgId}:product:${from?.id ?? "new"}`, { ...EMPTY_DRAFT, productName: from?.name ?? "" });
+  const { maker, productName, text, allergens, nutrition, note } = draft;
+  const setMaker = (v: string) => setDraft((c) => ({ ...c, maker: v }));
+  const setProductName = (v: string) => setDraft((c) => ({ ...c, productName: v }));
+  const setText = (v: string) => setDraft((c) => ({ ...c, text: v }));
+  const setAllergens = (v: AllergenId[]) => setDraft((c) => ({ ...c, allergens: v }));
+  const setNutrition = (v: Record<string, string>) => setDraft((c) => ({ ...c, nutrition: v }));
   const [shots, setShots] = useState<PackageShots>({ front: null, back: null });
-  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const run = useCreditAction(org.credits);
@@ -39,12 +46,15 @@ export function ProductForm({ onClose, onDone, from }: { onClose: () => void; on
   const toggle = (a: AllergenId) => setAllergens(allergens.includes(a) ? allergens.filter((x) => x !== a) : [...allergens, a]);
 
   function apply(r: Guess) {
-    if (r.maker) setMaker(r.maker);
-    if (r.productName) setProductName(r.productName);
-    setText(r.ingredientsText);
-    setAllergens(r.allergens);
-    setNutrition(Object.fromEntries(Object.entries(r.nutrition ?? {}).map(([k, v]) => [k, String(v)])));
-    setNote(`${r.confidence < 0.6 ? "自信が低い下書きです。" : ""}${r.note}`);
+    setDraft((c) => ({
+      ...c,
+      ...(r.maker ? { maker: r.maker } : {}),
+      ...(r.productName ? { productName: r.productName } : {}),
+      text: r.ingredientsText,
+      allergens: r.allergens,
+      nutrition: Object.fromEntries(Object.entries(r.nutrition ?? {}).map(([k, v]) => [k, String(v)])),
+      note: `${r.confidence < 0.6 ? "自信が低い下書きです。" : ""}${r.note}`,
+    }));
   }
 
   async function go(title: string, credits: number, exec: () => Promise<Guess>) {
@@ -100,6 +110,7 @@ export function ProductForm({ onClose, onDone, from }: { onClose: () => void; on
         await createIngredient(orgId, uid, { name: productName.trim(), labelName, allergens, photoPath });
         onDone(`「${productName.trim()}」をお店の材料に加えました。${shared}仕入れ値は「材料」の画面で入れてください。`);
       }
+      dropDraft();
       onClose();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -110,6 +121,7 @@ export function ProductForm({ onClose, onDone, from }: { onClose: () => void; on
   return (
     <Sheet title={from ? `「${from.name}」を既製品として登録` : "既製品を登録"} onClose={onClose}>
       <div className="space-y-3">
+        <KeptNotice at={keptAt} onDrop={dropDraft} what="下書き" />
         <PackagePhotos shots={shots} onChange={setShots} />
         <button disabled={busy || !shots.back} onClick={readBack} className={`w-full ${ui.primary} text-sm`}>
           {busy ? "読み取っています…" : "裏の写真からAIで読み取る"}<CostTag credits={CREDIT_COST.productPhoto} />

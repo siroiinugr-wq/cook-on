@@ -2,6 +2,8 @@
 // AIが案を出し（30件で1クレジット）、人が一覧で直してまとめて確定する（setRecipeCategories。版は上げない）。
 // 自家製材料にしたレシピは、同じ名前の材料があればそれに、無ければ新しく材料を作って結ぶ（UseAsIngredient と同じ）
 import { useMemo, useState } from "react";
+import { useKept } from "../../hooks/useKept";
+import { KeptNotice } from "../common/KeptNotice";
 import { Link } from "react-router-dom";
 import { recipeCategoryCredits, RECIPE_CATEGORY_MAX } from "@shared/credits";
 import { HOMEMADE_CATEGORY, madeFromCandidates, madeFromPatch } from "@shared/madeFrom";
@@ -22,7 +24,8 @@ export function RecipeCategories({ orgId, uid, recipes, ings, credits }: {
   const linked = useMemo(() => new Set(ings.list.flatMap((i) => (i.madeFrom ? [i.madeFrom] : []))), [ings.list]);
   const targets = useMemo(() => (all ? recipes : recipes.filter((r) => !r.category?.trim()))
     .slice().sort((a, b) => a.name.localeCompare(b.name, "ja")).slice(0, RECIPE_CATEGORY_MAX), [recipes, all]);
-  const [rows, setRows] = useState<Record<string, Row>>({});
+  // AIの案と手で直した分は、確定するまで端末に残す（画面を離れても消えない）
+  const [rows, setRows, dropRows, keptAt] = useKept<Record<string, Row>>(`${orgId}:recipeCategories`, {});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const run = useCreditAction(credits);
@@ -85,6 +88,7 @@ export function RecipeCategories({ orgId, uid, recipes, ings, credits }: {
 
   return (
     <div className="space-y-3">
+      <KeptNotice at={keptAt} onDrop={dropRows} />
       <p className="text-xs text-muted">
         レシピの一覧は分類ごとにまとまります。AIが名前と材料から分類・種類を考え、タルト生地・クリームのように
         ほかのレシピの材料として作るものは「自家製材料」として別にします。分類は版を上げずに直すので、履歴は増えません。
