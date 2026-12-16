@@ -1,6 +1,7 @@
 // 店頭のポップ（品名・英語の品名・説明・値段のカード）。レシピの pop に英語の品名と説明を任意で持つ（2026-12-16 MASA）。
 // 用紙・値段の書き方・説明の長さはここ1か所。画面（components/pop・lib/popImage.ts）と AI の下書き（ai/popDraft.ts）が同じものを読む。
-import { fromExTax, TAX_RATES } from "./cost";
+import { fromExTax } from "./cost";
+import { sellRateOf, sellSettingsOf } from "./sellPrice";
 import type { LabelPaper } from "./label";
 
 /** レシピの pop（どれも任意） */
@@ -85,19 +86,16 @@ export const DEFAULT_POP_STYLE: PopStyle = { border: "none", font: "mincho", pri
 
 /**
  * ポップに出す値段（税込・円）。お客さまに見せる値段は総額（税込）で書く決まり（総額表示）なので、税抜の売価から直す。
- * 税率はレシピの税率（店内10%のドリンクなど）→ お店の既定 → 持ち帰り8%。
- * 売価の税込・税抜の設定（sellingTaxRate・settings.sellTaxRate）が無い店舗でも動くよう、ここで1か所だけ読む
+ * 税率は売価の設定（shared/sellPrice.ts）と同じ：レシピの税率（店内10%のドリンクなど）→ お店の既定 → 持ち帰り8%。
+ * お店が売価を税抜・税込どちらで入れていても、ポップはいつも税込
  */
 export function popPriceYen(
   recipe: { sellingPrice?: number | null; sellingTaxRate?: number | null },
-  settings?: { sellTaxRate?: unknown } | null,
+  settings?: { sellPriceMode?: unknown; sellTaxRate?: unknown } | null,
 ): number | null {
   const ex = recipe.sellingPrice;
   if (typeof ex !== "number" || !(ex > 0)) return null;
-  const rate = recipe.sellingTaxRate === 0.08 || recipe.sellingTaxRate === 0.1 ? recipe.sellingTaxRate
-    : settings?.sellTaxRate === 0.08 || settings?.sellTaxRate === 0.1 ? settings.sellTaxRate
-    : TAX_RATES.takeout;
-  return fromExTax(ex, rate);
+  return fromExTax(ex, sellRateOf(recipe, sellSettingsOf(settings)));
 }
 
 /** 値段の文字（500yen・1,200円・¥1,200） */

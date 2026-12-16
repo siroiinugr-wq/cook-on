@@ -1,13 +1,16 @@
-// 店舗の基本：名前・目標の原価率・ラベルの製造者・推奨アレルゲンをラベルに書くか・既製品をみんなと共有するか（管理者だけ変えられる）
+// 店舗の基本：名前・目標の原価率・売価の税込／税抜・ラベルの製造者・推奨アレルゲンをラベルに書くか・既製品をみんなと共有するか（管理者だけ変えられる）
 import { useEffect, useState } from "react";
 import type { Org } from "../../hooks/useOrg";
 import { saveDoc } from "../../lib/store";
 import { ui } from "../common/ui";
 import { numText } from "../../lib/num";
+import { rateName, SELL_TAX_RATES, type SellMode, type SellTaxRate } from "@shared/sellPrice";
 
 export function StoreSection({ orgId, org, canManage }: { orgId: string; org: Org; canManage: boolean }) {
   const [name, setName] = useState(org.name);
   const [rate, setRate] = useState(String(Math.round(org.settings.targetCostRate * 1000) / 10));
+  const [sellMode, setSellMode] = useState<SellMode>(org.settings.sellPriceMode);
+  const [sellRate, setSellRate] = useState<SellTaxRate>(org.settings.sellTaxRate);
   const [maker, setMaker] = useState(org.settings.manufacturer);
   const [address, setAddress] = useState(org.settings.manufacturerAddress);
   const [rec, setRec] = useState(org.settings.includeRecommendedAllergens);
@@ -33,12 +36,14 @@ export function StoreSection({ orgId, org, canManage }: { orgId: string; org: Or
   useEffect(() => {
     setName(org.name);
     setRate(String(Math.round(org.settings.targetCostRate * 1000) / 10));
+    setSellMode(org.settings.sellPriceMode);
+    setSellRate(org.settings.sellTaxRate);
     setMaker(org.settings.manufacturer);
     setAddress(org.settings.manufacturerAddress);
     setRec(org.settings.includeRecommendedAllergens);
     setShare(org.settings.shareProducts === true);
     setShareIng(org.settings.shareIngredients);
-  }, [org.name, org.settings.targetCostRate, org.settings.manufacturer, org.settings.manufacturerAddress, org.settings.includeRecommendedAllergens, org.settings.shareProducts, org.settings.shareIngredients]);
+  }, [org.name, org.settings.targetCostRate, org.settings.sellPriceMode, org.settings.sellTaxRate, org.settings.manufacturer, org.settings.manufacturerAddress, org.settings.includeRecommendedAllergens, org.settings.shareProducts, org.settings.shareIngredients]);
 
   async function save() {
     const r = Number(rate) / 100;
@@ -46,7 +51,7 @@ export function StoreSection({ orgId, org, canManage }: { orgId: string; org: Or
     if (!(r > 0 && r < 1)) return setMsg("原価率は1〜99%で入れてください。");
     if (!maker.trim() || !address.trim()) return setMsg("ラベルの製造者は、名前と住所の両方を入れてください（食品表示に必要です）。");
     try {
-      await saveDoc(`organizations/${orgId}`, { name: name.trim().slice(0, 40), settings: { ...org.settings, targetCostRate: r, manufacturer: maker.trim(), manufacturerAddress: address.trim(), includeRecommendedAllergens: rec, shareProducts: share || (org.settings.shareProducts === null ? null : false), shareIngredients: shareIng,
+      await saveDoc(`organizations/${orgId}`, { name: name.trim().slice(0, 40), settings: { ...org.settings, targetCostRate: r, sellPriceMode: sellMode, sellTaxRate: sellRate, manufacturer: maker.trim(), manufacturerAddress: address.trim(), includeRecommendedAllergens: rec, shareProducts: share || (org.settings.shareProducts === null ? null : false), shareIngredients: shareIng,
         labelExpiryKind: kind, labelExpiryDays: Math.max(1, Math.min(3650, Number(days) || 7)), labelStorage: storage.trim().slice(0, 120), labelDateOutside: outside, labelDatePrint: datePrint, labelNutrition: nutrition, labelNutritionBasis: basis } });
       setMsg("保存しました。");
     } catch {
@@ -61,6 +66,25 @@ export function StoreSection({ orgId, org, canManage }: { orgId: string; org: Or
         <label className="block space-y-1"><span className={ui.label}>店舗名</span><input className={ui.input} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>
         <label className="block space-y-1"><span className={ui.label}>目標の原価率（レシピで決めていないときに使う）</span>
           <span className="flex items-center gap-2"><input className={`${ui.input} w-24`} inputMode="decimal" value={rate} onChange={(e) => setRate(numText(e.target.value))} />%</span></label>
+        <div className="space-y-2 rounded-xl bg-sand/60 p-3">
+          <p className="text-sm font-bold">売価の入れ方</p>
+          <div className="grid grid-cols-2 gap-2">
+            {([["ex", "税抜で入れる"], ["in", "税込で入れる"]] as const).map(([m, t]) => (
+              <button key={m} type="button" onClick={() => setSellMode(m)}
+                className={`rounded-xl border px-3 py-2 text-sm ${sellMode === m ? "border-clay bg-paper font-bold text-clay-strong" : "border-line bg-paper/60 text-ink-soft"}`}>{t}</button>
+            ))}
+          </div>
+          <label className="block space-y-1"><span className={ui.label}>主な税率（レシピごとにも変えられます）</span>
+            <select className={ui.input} value={sellRate} onChange={(e) => setSellRate(Number(e.target.value) === 0.1 ? 0.1 : 0.08)}>
+              {SELL_TAX_RATES.map((r) => <option key={r} value={r}>{rateName(r)}{r === 0.08 ? "（テイクアウトの食品）" : "（店内飲食・お酒など）"}</option>)}
+            </select></label>
+          <p className="text-xs text-muted">
+            {sellMode === "in"
+              ? "値札と同じ税込の値段で入れて、税込で見せます。原価率と利益は、税を抜いた値段で計算します（税込300円・8%なら税抜278円で計算）。"
+              : "税抜の値段で入れて見せます。税込の値段は目安として横に出します。"}
+            あとから切り替えても、入れた売価は変わりません（見せ方だけが変わります）。
+          </p>
+        </div>
         <label className="block space-y-1"><span className={ui.label}>ラベルの製造者の名前（必須）</span>
           <input className={ui.input} value={maker} maxLength={60} placeholder="例：株式会社イム" onChange={(e) => setMaker(e.target.value)} /></label>
         <label className="block space-y-1"><span className={ui.label}>製造者の住所（必須・食品表示に必要です）</span>

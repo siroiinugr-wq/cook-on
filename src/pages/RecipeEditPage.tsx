@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { POP_LIMITS } from "@shared/pop";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { calcCost, costRate, yen } from "@shared/cost";
+import { cleanSellRate, rateName, SELL_TAX_RATES, sellFromInput, sellRateOf, sellShown, sellTag } from "@shared/sellPrice";
 import { calcPackaging } from "@shared/packaging";
 import { RECIPE_TEMPLATES, type RecipeInput } from "@shared/recipe";
 import { HOMEMADE_CATEGORY, madeFromPatch } from "@shared/madeFrom";
@@ -146,6 +147,8 @@ function RecipeEditor() {
   }
 
   const d = draft;
+  const sellMode = org.settings.sellPriceMode;
+  const sellRate = sellRateOf(d, org.settings);
   // 「いまの下書き」に足す。写真を上げている間に打った字が、上げ終わったときに消えないように（2026-11-12）
   const set = (p: Partial<Draft>) => setDraft((cur) => (cur ? { ...cur, ...p } : cur));
   const setPhotos = (f: (cur: string[]) => string[]) => setDraft((cur) => (cur ? { ...cur, photos: f(cur.photos ?? []) } : cur));
@@ -223,7 +226,23 @@ function RecipeEditor() {
         </div>
         {/* 売価・原価率・包装はオーナー・管理者・編集＋原価だけ（スタッフが保存しても、サーバーが今の値を引き継ぐ） */}
         {seeMoney && <div className="grid grid-cols-2 gap-2">
-          {field("売価（税抜・円）", <NumInput className={ui.input} decimal={false} value={d.sellingPrice} placeholder="未定" onValue={(n) => set({ sellingPrice: n || null })} />)}
+          <div className="space-y-1">
+            {/* 税込のお店は税込で入れ、税率で割った税抜を保存する（原価率は税抜で計算。shared/sellPrice.ts） */}
+            {field(`売価（${sellTag(sellMode, sellRate)}・円）`, <NumInput className={ui.input} decimal={false} value={sellShown(d.sellingPrice, sellMode, sellRate)} placeholder="未定"
+              onValue={(n) => set({ sellingPrice: sellFromInput(n, sellMode, sellRate) })} />)}
+            <select className="w-full rounded-lg border border-line bg-paper px-2 py-1 text-xs text-ink-soft" aria-label="売価の税率" value={d.sellingTaxRate ?? ""}
+              onChange={(e) => {
+                const next = cleanSellRate(Number(e.target.value));
+                const nextRate = next ?? org.settings.sellTaxRate;
+                // 税込で入れるお店は、見えている税込の値段のまま税率だけ変える（税抜を入れ直す）
+                const shown = sellShown(d.sellingPrice, sellMode, sellRate);
+                set({ sellingTaxRate: next, ...(sellMode === "in" && shown ? { sellingPrice: sellFromInput(shown, sellMode, nextRate) } : {}) });
+              }}>
+              <option value="">税率 お店の既定（{Math.round(org.settings.sellTaxRate * 100)}%）</option>
+              {SELL_TAX_RATES.map((r) => <option key={r} value={r}>税率 {rateName(r)}</option>)}
+            </select>
+            {d.sellingPrice ? <p className="text-[11px] text-muted">{sellMode === "in" ? `税抜 ${yen(Math.round(d.sellingPrice))}で原価率を計算します` : `税込 ${yen(sellShown(d.sellingPrice, "in", sellRate))}（${rateName(sellRate)}）`}</p> : null}
+          </div>
           {field(`目標の原価率 %（空ならお店の${Math.round(org.settings.targetCostRate * 100)}%）`, <input className={ui.input} inputMode="decimal"
             value={d.targetCostRate === null ? "" : Math.round(d.targetCostRate * 1000) / 10} onChange={(e) => { const v = numOrNull(e.target.value); set({ targetCostRate: v ? v / 100 : null }); }} />)}
         </div>}

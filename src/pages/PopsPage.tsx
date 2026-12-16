@@ -62,7 +62,7 @@ export function PopsPage() {
   const rows: (Row & { recipe: Recipe })[] = useMemo(() => added.flatMap((id) => {
     const r = byId.get(id);
     if (!r) return [];
-    const base: Row = { recipeId: id, count: 1, name: r.name, nameEn: r.pop?.nameEn ?? "", description: r.pop?.description ?? "", price: popPriceYen(r, org.settings as { sellTaxRate?: unknown }) };
+    const base: Row = { recipeId: id, count: 1, name: r.name, nameEn: r.pop?.nameEn ?? "", description: r.pop?.description ?? "", price: popPriceYen(r, org.settings) };
     return [{ ...base, ...edits[id], recipe: r }];
   }), [added, byId, edits, org.settings]);
   const setRow = (id: string, p: Partial<Row>) => setEdits((cur) => ({ ...cur, [id]: { ...cur[id], ...p } }));
