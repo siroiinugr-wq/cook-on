@@ -1,4 +1,4 @@
-// 材料の一覧（仕入れ値・アレルゲン）。単価が無い材料を上に出して、原価の抜けを埋めやすくする
+// 材料の一覧（仕入れ値・アレルゲン）。単価が無い材料・栄養成分が分からない材料をしぼって、抜けを埋めやすくする。並べ方は端末に覚える
 import { RefBadge } from "../components/ingredient/RefBadge";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -9,11 +9,15 @@ import type { Ingredient, Recipe } from "@shared/types";
 import { useOrgCtx } from "../contexts/OrgContext";
 import { useCol } from "../hooks/useData";
 import { useIngredients } from "../hooks/useIngredients";
+import { useIngredientNutrition } from "../hooks/useRecipeNutrition";
+import { INGREDIENT_SORTS, lacksNutrition, loadChoice, saveChoice, sortIngredients, type IngredientSort } from "../lib/listSort";
 import { PageHead } from "../components/common/Layout";
 import { Icon } from "../components/common/Icon";
 import { ui } from "../components/common/ui";
 import { IngredientSheet } from "../components/ingredient/IngredientSheet";
 import { PhotoThumb } from "../components/ingredient/PhotoThumb";
+
+const SORT_KEY = "cookon-ingredientSort";
 
 export function IngredientsPage() {
   const { orgId, uid, canEdit, recipesPath, seeMoney } = useOrgCtx();
@@ -21,6 +25,9 @@ export function IngredientsPage() {
   const recipes = useCol<Recipe>(recipesPath, { where: [["archived", "==", false]] });
   const [q, setQ] = useState("");
   const [onlyMissing, setOnlyMissing] = useState(false);
+  const [noNut, setNoNut] = useState(false);
+  const [sort, setSortState] = useState<IngredientSort>(() => loadChoice(SORT_KEY, INGREDIENT_SORTS, "name"));
+  const setSort = (v: IngredientSort) => { setSortState(v); saveChoice(SORT_KEY, v); };
   const [edit, setEdit] = useState<Ingredient | "new" | null>(null);
 
   // 材料ごとに、使っているレシピ（材料の編集から、そのレシピへとべるように）
@@ -53,7 +60,12 @@ export function IngredientsPage() {
   const unconfirmed = list.filter((i) => i.allergensConfirmed !== true).length;
   // 仕入れ値の抜けはオーナー・管理者だけに出す（スタッフの写しには値段が無い）
   const missing = seeMoney ? list.filter((i) => unitCostPerGram(i) === null) : [];
-  const shown = (onlyMissing ? missing : list).filter((i) => !q.trim() || [i.name, i.labelName ?? "", ...(i.aliases ?? [])].some((n) => n.includes(q.trim())));
+  // 栄養成分が分からない材料（成分表に結んでいない・袋の値も無い）。共有の材料の成分を読み終わるまでは数えない
+  const { nutOf, ready: nutReady } = useIngredientNutrition(list);
+  const noNutIds = useMemo(() => new Set(nutReady && !loading ? list.filter((i) => lacksNutrition(i, nutOf)).map((i) => i.id) : []), [list, nutOf, nutReady, loading]);
+  const shown = sortIngredients((onlyMissing ? missing : list)
+    .filter((i) => !noNut || noNutIds.has(i.id))
+    .filter((i) => !q.trim() || [i.name, i.labelName ?? "", ...(i.aliases ?? [])].some((n) => n.includes(q.trim()))), sort, usedIn);
 
   return (
     <div className="space-y-4">
@@ -72,6 +84,22 @@ export function IngredientsPage() {
         </div>
       )}
       <input className={ui.input} placeholder="材料名で探す" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-1.5 text-xs text-ink-soft">
+          <Icon name="sort" className="h-4 w-4 text-muted" />
+          <span className="sr-only">並べ方</span>
+          <select className="rounded-lg border border-line-strong bg-paper px-2 py-1.5 text-xs" value={sort} onChange={(e) => setSort(e.target.value as IngredientSort)}>
+            {INGREDIENT_SORTS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+          </select>
+        </label>
+        {(noNutIds.size > 0 || noNut) && (
+          <button onClick={() => setNoNut(!noNut)} aria-pressed={noNut}
+            className={`rounded-full border px-3 py-1 text-xs ${noNut ? "border-warn bg-warn font-bold text-white" : "border-warn/40 bg-warn-soft text-warn-strong"}`}>
+            栄養成分が未入力 {noNutIds.size}件{noNut ? " ✕" : ""}
+          </button>
+        )}
+      </div>
+      {noNut && <p className="text-xs text-muted">押して開くと、下の「栄養成分（100gあたり）」に袋の表示の値を入れられます。食品成分表にある材料なら、<Link to="/tidy#link" className="text-clay-strong underline">データの整理の「共有の材料に結ぶ」</Link>で結ぶと自動で入ります。</p>}
       {loading ? <p className="py-8 text-center text-muted">読み込み中…</p> : !list.length ? (
         <div className={`${ui.card} space-y-2 text-center text-sm`}>
           <p>まだ材料がありません。レシピを作ると、使った材料がここに加わります。</p>
@@ -90,6 +118,7 @@ export function IngredientsPage() {
                     <p className="truncate text-xs text-muted">
                       {i.allergensConfirmed !== true ? <span className="text-warn-strong">アレルゲン未確認{i.allergens.length ? `（候補：${i.allergens.map(allergenName).join("・")}）` : ""}</span> : i.allergens.length ? i.allergens.map(allergenName).join("・") : "アレルゲンなし"}
                       {usedIn.get(i.id) ? `／レシピ${usedIn.get(i.id)}件` : ""}
+                      {noNutIds.has(i.id) && <span className="text-warn-strong">／成分なし</span>}
                     </p>
                   </div>
                   {seeMoney && <div className="shrink-0 text-right text-sm">

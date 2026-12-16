@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { categorySuspect, dropCategoryHits, guessAllergens, needsPackageCheck, suggestAllergens } from "./allergenGuess";
 import { guessMextAllergens } from "./mext";
-import { madeFromCandidates, madeFromChanged, madeFromPatch, usesIngredient } from "./madeFrom";
-import type { Ingredient } from "./types";
+import { madeFromCandidates, madeFromChanged, madeFromNutrition, madeFromPatch, usesIngredient } from "./madeFrom";
+import type { Ingredient, RecipeItem } from "./types";
 
 describe("アレルゲンの推定（2026-11-03 の見直し）", () => {
   it("成分表の分類の見出しから付けない", () => {
@@ -107,5 +107,17 @@ describe("自家製の材料：成分と名前の一部", () => {
     expect(madeFromPartial({ name: "キャラメリゼ" }, recipes).map((r) => r.id)).toEqual(["2"]);
     expect(madeFromPartial({ name: "ショコラ" }, recipes).map((r) => r.id)).toEqual(["3"]);
     expect(madeFromPartial({ name: "卵" }, recipes)).toEqual([]);
+  });
+});
+
+describe("入れ子の自家製の材料の成分", () => {
+  it("中身の自家製の材料に欠けがあれば、外側も欠けとして数える（値は目安として足す）", () => {
+    const n = { kcal: 100, protein: 5, fat: 5, carbohydrate: 8, salt: 0.1 };
+    const byId = new Map<string, Ingredient>([
+      ["カスタード", { id: "カスタード", name: "カスタード", madeFrom: "r2", nutrition: n, nutritionMissing: 1 } as unknown as Ingredient],
+    ]);
+    const r = madeFromNutrition([{ name: "カスタード", qty: 100, unit: "g", ingredientId: "カスタード" } as RecipeItem], byId, (i) => i.nutrition);
+    expect(r.missing).toBe(1);
+    expect(r.nutrition?.kcal).toBe(100);
   });
 });

@@ -19,7 +19,8 @@ import { FitNotice } from "../components/label/FitNotice";
 import { useConfirm } from "../components/common/ConfirmDialog";
 import { fitLabel } from "../lib/labelImage";
 import { AdditiveBox } from "../components/label/AdditiveBox";
-import { nutritionLabelText, recipeNutrition } from "@shared/nutrition";
+import { nutritionLabelText, nutritionLeaves, recipeNutrition, subRecipes } from "@shared/nutrition";
+import { NutritionFill } from "../components/recipe/NutritionFill";
 import { useNutritionOf } from "../hooks/useRecipeNutrition";
 import { NumInput } from "../components/common/NumInput";
 
@@ -54,8 +55,11 @@ export function LabelPage() {
 
   const built = useMemo(() => (recipe ? buildRecipeLabel(recipe, ings.byId, recipeById, org.settings) : null), [recipe, ings.byId, recipeById, org.settings]);
 
-  const { nutOf } = useNutritionOf(useMemo(() => [recipe], [recipe]), ings.byId);
+  // 自家製の材料（カスタードなど）の中身のレシピも読む：中身の材料の成分が分からなければ、AIで調べる相手にする
+  const subs = useMemo(() => (recipe ? subRecipes(recipe.items, ings.byId, recipeById) : []), [recipe, ings.byId, recipeById]);
+  const { nutOf } = useNutritionOf(useMemo(() => [recipe, ...subs], [recipe, subs]), ings.byId);
   const nut = useMemo(() => (recipe ? recipeNutrition(recipe.items, ings.byId, nutOf, recipe.yield) : null), [recipe, ings.byId, nutOf]);
+  const leaves = useMemo(() => (recipe ? nutritionLeaves(recipe.items, ings.byId, recipeById, nutOf) : []), [recipe, ings.byId, recipeById, nutOf]);
 
   if (loading || !info || !built) return <p className="p-10 text-center text-muted">{loading ? "読み込み中…" : "レシピが見つかりません。"}</p>;
   const set = (p: Partial<LabelInfo>) => setInfo((cur) => (cur ? { ...cur, ...p } : cur));
@@ -142,7 +146,7 @@ export function LabelPage() {
             <input type="checkbox" className="mt-0.5 h-4 w-4 accent-clay" disabled={!nutText} checked={!!info.nutrition && !!nutText} onChange={(e) => set({ nutrition: e.target.checked })} />
             <span>栄養成分表示（熱量・たんぱく質・脂質・炭水化物・食塩相当量）を入れる
               <span className="block text-xs text-muted">
-                {nutText ? "材料の成分表から計算した推定値です。" : "成分の分からない材料があるので、まだ入れられません（少ない値を刷らないため）。"}
+                {nutText ? `材料の成分表から計算した推定値です。${nut?.aiNames.length ? `${nut.aiNames.join("・")}はAIがネットで調べた値（AI推定）を使っています。` : ""}` : "成分の分からない材料があるので、まだ入れられません（少ない値を刷らないため）。"}
                 {!info.nutrition && <span className="block">省略できるのは小規模事業者などの場合だけです（<Link to="/settings#store" className="underline">設定の「お店」</Link>に条件があります）。</span>}
               </span>
             </span>
@@ -151,12 +155,16 @@ export function LabelPage() {
             <div className="ml-6 space-y-1 rounded-lg bg-warn-soft p-2 text-xs text-warn-strong">
               <p>成分か重さが分からない材料があり、栄養成分表示はラベルに入っていません。材料を押すと、100gあたりの成分を入れられます（袋の裏の表示を写す）。</p>
               <p className="flex flex-wrap gap-x-2 gap-y-1">
-                {nut.missingIngs.map((m) => canEdit
-                  ? <Link key={m.id} to={`/ingredients?open=${m.id}&from=/recipes/${recipe!.id}/label`} className="underline">{m.name}</Link>
-                  : <span key={m.id}>{m.name}</span>)}
+                {nut.missingIngs.map((m) => m.recipeId
+                  // 自家製の材料：中身のレシピのラベル画面で、足りない材料が分かる
+                  ? <Link key={m.id} to={`/recipes/${m.recipeId}/label`} className="underline">{m.name}（自家製・中身を見る）</Link>
+                  : canEdit
+                    ? <Link key={m.id} to={`/ingredients?open=${m.id}&from=/recipes/${recipe!.id}/label`} className="underline">{m.name}</Link>
+                    : <span key={m.id}>{m.name}</span>)}
                 {nut.missing.filter((n) => !nut.missingIngs.some((m) => m.name === n)).map((n) => <span key={n}>{n}（材料に未登録）</span>)}
               </p>
               {seeMoney && <p><Link to="/tidy#link" className="underline">データの整理で、成分表（共有の材料）にまとめて結ぶ</Link></p>}
+              <NutritionFill targets={leaves} />
             </div>
           )}
           <div className="grid grid-cols-2 gap-2">

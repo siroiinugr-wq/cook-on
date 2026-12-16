@@ -1,6 +1,6 @@
 // デモモードの「にせのAI」。本番の Gemini の代わりに、決まった手順で同じ形の答えを返す。
 // クレジットは本番と同じように引かれる（押す前の表示 → 残高が減る → 通帳に残る、を試せるように）。
-import { aiMatchCredits, priceSearchCredits, sizeSearchCredits, splitForImport } from "@shared/credits";
+import { aiMatchCredits, nutritionSearchCredits, priceSearchCredits, sizeSearchCredits, splitForImport } from "@shared/credits";
 import type { ImportDoc, ItemMatch, ParsedRecipe } from "@shared/importTypes";
 import { buildIndex, rankCandidates, toMatchKey } from "@shared/matchKey";
 import { sizeFromName } from "@shared/invoice";
@@ -182,6 +182,31 @@ export async function demoAiCall<T>(name: string, d: Data): Promise<T> {
           filled++;
         }
         return { result: { free: 0, filled, tried: todo.length, left: empty.length - todo.length } as T };
+      });
+    }
+    case "fillNutritionFromWeb": {
+      // デモのネット検索：知っている材料だけ見本の値を入れる（本物は Google 検索つきのAIがメーカーの表示や食品成分表を調べる）
+      const web: Record<string, { values: Record<string, number>; basis: string }> = {
+        バニラビーンズ: { values: { kcal: 288, protein: 0.1, fat: 0.1, carbohydrate: 12.7, salt: 0 }, basis: "（デモ）バニラビーンズの一般的な値" },
+        発酵バター: { values: { kcal: 713, protein: 0.6, fat: 80, carbohydrate: 4.4, salt: 1.3 }, basis: "（デモ）食品成分表 発酵バター 有塩" },
+        無塩バター: { values: { kcal: 720, protein: 0.5, fat: 83, carbohydrate: 0.2, salt: 0 }, basis: "（デモ）食品成分表 無発酵バター 食塩不使用" },
+        グラニュー糖: { values: { kcal: 393, protein: 0, fat: 0, carbohydrate: 100, salt: 0 }, basis: "（デモ）食品成分表 グラニュー糖" },
+        アーモンドプードル: { values: { kcal: 609, protein: 19.6, fat: 51.8, carbohydrate: 20.9, salt: 0 }, basis: "（デモ）食品成分表 アーモンド 乾" },
+        クーベルチュール: { values: { kcal: 558, protein: 7, fat: 34, carbohydrate: 56, salt: 0.1 }, basis: "（デモ）メーカーの表示" },
+      };
+      const ids = (d.ingredientIds as string[]) ?? [];
+      const todo = ids.map((id) => demoIngredientMap().get(id)).filter((i): i is Ingredient => !!i && !i.madeFrom && typeof i.nutrition?.kcal !== "number").slice(0, 20);
+      const hits = todo.filter((i) => Object.keys(web).some((k) => i.name.includes(k)));
+      return demoWithCredits("nutritionSearch", nutritionSearchCredits(todo.length), async () => {
+        const at = new Date().toISOString();
+        const items = hits.map((i) => {
+          const w = web[Object.keys(web).find((k) => i.name.includes(k))!];
+          const path = `${O}/ingredients/${i.id}`;
+          demoWrite(path, { ...demoGet(path), nutrition: w.values, nutritionSource: "ai",
+            nutritionWeb: { at, values: w.values, basis: w.basis, c: 0.8, sources: [{ uri: "https://example.com/nutrition", title: "example.com（デモ）" }], searchHtml: "<div style='font:12px sans-serif;padding:6px'>Google 検索の候補（デモ）</div>" } });
+          return { id: i.id, values: w.values, basis: w.basis, at };
+        });
+        return { result: { filled: items.length, tried: todo.length, left: 0, names: hits.map((i) => i.name), items } as T, usedUnits: items.length };
       });
     }
     case "searchPackSizes": {
