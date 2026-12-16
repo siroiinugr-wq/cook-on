@@ -65,7 +65,10 @@ export async function saveDoc(path: string, data: Record<string, unknown>, o: { 
   const merge = o.merge !== false;
   const stamp = o.stamp !== false;
   if (staffMode && INGREDIENT_DOC.test(path)) data = staffSafe(data, !merge);
-  if (isDemo || !db) return demoSet(path, data, merge, stamp);
+  // 材料を新しく作るときは作った日時も残す（一覧の「新着順」）
+  const born = !merge && INGREDIENT_DOC.test(path) && !("createdAt" in data);
+  if (isDemo || !db) return demoSet(path, born ? { ...data, createdAt: new Date().toISOString() } : data, merge, stamp);
+  if (born) data = { ...data, createdAt: serverTimestamp() };
   await setDoc(doc(db, path), stamp ? { ...data, updatedAt: serverTimestamp() } : data, { merge });
 }
 

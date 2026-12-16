@@ -8,14 +8,24 @@ import { getOnce } from "../lib/store";
 const cache = new Map<string, Record<string, number> | null>();
 
 export function useNutritionOf(recipes: (Pick<Recipe, "items"> | null | undefined)[], ingById: Map<string, Ingredient>): { nutOf: NutritionOf; ready: boolean } {
-  const refs = useMemo(() => {
-    const out = new Set<string>();
+  const ings = useMemo(() => {
+    const out: Ingredient[] = [];
     for (const r of recipes) for (const it of r?.items ?? []) {
       const ing = it.ingredientId ? ingById.get(it.ingredientId) : undefined;
-      if (ing && !ing.nutrition && ing.globalRef) out.add(ing.globalRef);
+      if (ing) out.push(ing);
     }
-    return [...out].sort();
+    return out;
   }, [recipes, ingById]);
+  return useIngredientNutrition(ings);
+}
+
+/** 材料の一覧そのものから（材料の画面の「栄養成分が未入力」で使う） */
+export function useIngredientNutrition(ings: Ingredient[]): { nutOf: NutritionOf; ready: boolean } {
+  const refs = useMemo(() => {
+    const out = new Set<string>();
+    for (const ing of ings) if (!ing.nutrition && ing.globalRef) out.add(ing.globalRef);
+    return [...out].sort();
+  }, [ings]);
   const key = refs.join("|");
   const [loaded, setLoaded] = useState("");
   useEffect(() => {

@@ -1,4 +1,4 @@
-// レシピの一覧（トップ）。値上がりのお知らせ → 見る範囲（商品・自家製材料・試作）と探す → 分類ごとのグループ。新しく作るのは右上
+// レシピの一覧（トップ）。値上がりのお知らせ → 見る範囲（商品・自家製材料・試作）と探す → 並べ方（分類ごと・新着・更新・名前）と「栄養成分が未入力」→ 一覧。新しく作るのは右上
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { allergenName } from "@shared/allergens";
@@ -8,6 +8,8 @@ import type { Recipe } from "@shared/types";
 import { useOrgCtx } from "../contexts/OrgContext";
 import { useCol } from "../hooks/useData";
 import { useIngredients } from "../hooks/useIngredients";
+import { useNutritionOf } from "../hooks/useRecipeNutrition";
+import { loadChoice, RECIPE_SORTS, recipesLackingNutrition, saveChoice, sortRecipes, type RecipeSort } from "../lib/listSort";
 import { usePhotoUrl } from "../lib/photos";
 import { PageHead } from "../components/common/Layout";
 import { Icon } from "../components/common/Icon";
@@ -19,6 +21,7 @@ import { applyFilter, categoryTree, EMPTY_FILTER, groupRecipes, homemadeIds, inV
 /** グループを最初から開いておくのは、出ている件数がこれ以下のとき（多いときは見出しだけ並べる） */
 const OPEN_ALL_MAX = 30;
 const VIEW_KEY = "cookon-recipeView";
+const SORT_KEY = "cookon-recipeSort";
 const EMPTY_TEXT: Partial<Record<RecipeView, string>> = {
   homemade: "自家製材料のレシピはまだありません。タルト生地・クリームなどのレシピを開いて「材料として使う」を押すか、データの整理の「レシピの分類」でAIに見分けてもらえます。",
   trial: "試作中のレシピはありません。レシピを開いて「試作の印を付ける」を押すと、ここに集まります。",
@@ -49,12 +52,21 @@ export function RecipesPage() {
   const ings = useIngredients(orgId);
   const tags = useMemo(() => [...new Set(list.flatMap((r) => r.tags ?? []))].sort((a, b) => a.localeCompare(b, "ja")), [list]);
   const homemade = useMemo(() => homemadeIds(list, ings.list), [list, ings.list]);
-  const shown = applyFilter(list, f, homemade);
+  const [sort, setSortState] = useState<RecipeSort>(() => loadChoice(SORT_KEY, RECIPE_SORTS, "group"));
+  const setSort = (v: RecipeSort) => { setSortState(v); saveChoice(SORT_KEY, v); };
+  const sorts = RECIPE_SORTS.filter((x) => !x.money || seeMoney);
+  const useSort = sorts.some((x) => x.id === sort) ? sort : "group";
+  // 栄養成分が出せない材料の行があるレシピ（ラベルの栄養成分表示が出ない）。成分は共有の材料から読むので、読み終わるまでは数えない
+  const [noNut, setNoNut] = useState(false);
+  const { nutOf, ready: nutReady } = useNutritionOf(list, ings.byId);
+  const lacking = useMemo(() => (nutReady && !ings.loading ? recipesLackingNutrition(list, ings.byId, nutOf) : new Map<string, number>()), [list, ings.byId, ings.loading, nutOf, nutReady]);
+  const shown = sortRecipes(applyFilter(list, f, homemade).filter((r) => !noNut || lacking.has(r.id)), useSort);
+  const lackingHere = applyFilter(list, f, homemade).filter((r) => lacking.has(r.id)).length;
   const inThisView = useMemo(() => list.filter((r) => inView(r, f.view, homemade)), [list, f.view, homemade]);
   const cats = useMemo(() => categoryTree(f.view === "all" ? inThisView.filter((r) => !homemade.has(r.id)) : inThisView), [inThisView, f.view, homemade]);
   const counts = useMemo(() => Object.fromEntries(VIEWS.map((v) => [v.id, list.filter((r) => inView(r, v.id, homemade)).length])) as Record<RecipeView, number>, [list, homemade]);
   // 探している・分類を選んでいるときは平らに並べ、そうでなければ分類ごとのグループ
-  const flat = !!(f.text.trim() || f.category || f.tag || f.ingredientId || f.exclude.length);
+  const flat = !!(f.text.trim() || f.category || f.tag || f.ingredientId || f.exclude.length) || useSort !== "group" || noNut;
   const groups = flat ? [] : groupRecipes(shown, homemade, f.view);
   const uncategorized = list.filter((r) => !r.category?.trim()).length;
 
@@ -70,6 +82,22 @@ export function RecipesPage() {
       {seeMoney && <AlertList orgId={orgId} canEdit={canEdit} />}
       {seeMoney && <TidyBanner list={list} />}
       <RecipeFilters f={f} set={setF} tags={tags} ingredients={ings.list} cats={cats} counts={counts} />
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-1.5 text-xs text-ink-soft">
+          <Icon name="sort" className="h-4 w-4 text-muted" />
+          <span className="sr-only">並べ方</span>
+          <select className="rounded-lg border border-line-strong bg-paper px-2 py-1.5 text-xs" value={useSort} onChange={(e) => setSort(e.target.value as RecipeSort)}>
+            {sorts.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+          </select>
+        </label>
+        {(lackingHere > 0 || noNut) && (
+          <button onClick={() => setNoNut(!noNut)} aria-pressed={noNut}
+            className={`rounded-full border px-3 py-1 text-xs ${noNut ? "border-warn bg-warn font-bold text-white" : "border-warn/40 bg-warn-soft text-warn-strong"}`}>
+            栄養成分が未入力あり {lackingHere}件{noNut ? " ✕" : ""}
+          </button>
+        )}
+      </div>
+      {noNut && <p className="text-xs text-muted">成分表に結んでいない材料や、袋の成分を入れていない材料を使っているレシピです。レシピを開いて「栄養成分」の欄から、足りない材料を直せます。材料の画面でも同じ絞り込みができます。</p>}
       {seeMoney && list.length >= 10 && uncategorized > 0 && (
         <Link to="/tidy#category" className="flex items-center gap-2 rounded-xl bg-clay-soft p-3 text-sm text-clay-strong">
           <Icon name="sparkle" className="h-5 w-5 shrink-0" />
@@ -92,7 +120,7 @@ export function RecipesPage() {
         <>
           <p className="text-xs text-muted">{shown.length}件{shown.length !== list.length ? `（全${list.length}件中）` : ""}</p>
           {flat ? (
-            <ul className="space-y-2">{shown.map((r) => <RecipeRow key={r.id} r={r} target={org.settings.targetCostRate} homemade={homemade.has(r.id)} money={seeMoney} />)}</ul>
+            <ul className="space-y-2">{shown.map((r) => <RecipeRow key={r.id} r={r} target={org.settings.targetCostRate} homemade={homemade.has(r.id)} money={seeMoney} noNut={lacking.get(r.id) ?? 0} />)}</ul>
           ) : groups.map((g) => (
             <details key={`${f.view}-${g.key}`} open={shown.length <= OPEN_ALL_MAX || groups.length === 1} className="group space-y-2">
               <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-1 py-1.5">
@@ -100,10 +128,10 @@ export function RecipesPage() {
                 <span className="font-bold">{g.title}</span>
                 <span className="text-xs text-muted">{g.items.length}件</span>
               </summary>
-              <ul className="space-y-2">{g.items.map((r) => <RecipeRow key={r.id} r={r} target={org.settings.targetCostRate} homemade={homemade.has(r.id)} money={seeMoney} />)}</ul>
+              <ul className="space-y-2">{g.items.map((r) => <RecipeRow key={r.id} r={r} target={org.settings.targetCostRate} homemade={homemade.has(r.id)} money={seeMoney} noNut={lacking.get(r.id) ?? 0} />)}</ul>
             </details>
           ))}
-          {!shown.length && <p className="py-6 text-center text-sm text-muted">{EMPTY_TEXT[f.view] && !flat ? EMPTY_TEXT[f.view] : "条件に合うレシピがありません。"}</p>}
+          {!shown.length && <p className="py-6 text-center text-sm text-muted">{noNut ? "栄養成分の足りないレシピはありません。" : EMPTY_TEXT[f.view] && !flat ? EMPTY_TEXT[f.view] : "条件に合うレシピがありません。"}</p>}
         </>
       )}
       <button className={ui.quiet} onClick={() => setArchived(!archived)}>{archived ? "いつものレシピに戻る" : "しまったレシピを見る"}</button>
@@ -111,7 +139,7 @@ export function RecipesPage() {
   );
 }
 
-function RecipeRow({ r, target, homemade, money }: { r: Recipe; target: number; homemade: boolean; money: boolean }) {
+function RecipeRow({ r, target, homemade, money, noNut }: { r: Recipe; target: number; homemade: boolean; money: boolean; noNut: number }) {
   return (
     <li>
       <Link to={`/recipes/${r.id}`} className={`${ui.card} flex gap-3 py-3`}>
@@ -122,13 +150,16 @@ function RecipeRow({ r, target, homemade, money }: { r: Recipe; target: number; 
             <span className="min-w-0 flex-1 truncate font-bold">{r.name}</span>
             <span className="shrink-0 text-xs text-muted">{homemade ? "自家製材料" : [r.category, r.subcategory].filter(Boolean).join("・")}</span>
           </div>
-          {money && <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          {(money || noNut > 0) && <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            {money && <>
             {homemade ? <span className="text-ink-soft">1ロット {yen(r.costCache?.total)}</span> : <>
               <span className="text-ink-soft">1個 {yen(r.costCache?.perPiece)}</span>
               {r.sellingPrice ? <span className="text-muted">／ 売価 {yen(r.sellingPrice)}</span> : null}
               <RateBadge rate={r.costCache?.rate ?? null} target={r.targetCostRate ?? target} />
             </>}
             {!!r.costCache?.missing && <span className="rounded-full bg-warn-soft px-2 py-0.5 text-warn-strong">単価なし {r.costCache.missing}</span>}
+            </>}
+            {noNut > 0 && <span className="rounded-full bg-warn-soft px-2 py-0.5 text-warn-strong">成分なし {noNut}</span>}
           </div>}
           {r.trial && r.trialNote ? <p className="truncate text-[11px] text-warn-strong">次の改善点：{r.trialNote}</p>
             : (r.allergens?.length ?? 0) > 0 && <p className="truncate text-[11px] text-muted">アレルゲン：{r.allergens.map(allergenName).join("・")}</p>}
