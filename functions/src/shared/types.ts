@@ -56,6 +56,8 @@ export interface Ingredient {
   supplier?: string;
   /** 写真（Storage のパス orgs/{orgId}/ingredients/… か、既製品から写した ugc/…） */
   photoPath?: string | null;
+  /** 作った日時（2026-12 より前に画面で作った材料には無い。並べ替えの「新着順」で使う） */
+  createdAt?: unknown;
   updatedAt?: unknown;
 }
 
@@ -139,6 +141,7 @@ export interface Recipe {
   allergens: AllergenId[];
   costCache: CostCache | null;
   version: number;
+  createdAt?: unknown;
   updatedAt?: unknown;
   updatedBy?: string;
 }
