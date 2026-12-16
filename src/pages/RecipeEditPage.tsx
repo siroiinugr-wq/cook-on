@@ -1,6 +1,7 @@
 // レシピを作る・直す。新しく作るときはひな形を選んでから（白紙のフォームを最初に見せない）
 // 保存は saveRecipe（Functions）だけ。前の版は自動で履歴に残る
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { POP_LIMITS } from "@shared/pop";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { calcCost, costRate, yen } from "@shared/cost";
 import { cleanSellRate, rateName, SELL_TAX_RATES, sellFromInput, sellRateOf, sellShown, sellTag } from "@shared/sellPrice";
@@ -259,6 +260,12 @@ function RecipeEditor() {
       <section className="space-y-2">
         <h2 className="font-bold">作り方</h2>
         <StepsEditor steps={d.steps} set={setSteps} photoDir={photoDir} orgId={orgId} uid={uid} recipeId={id ?? null} />
+      </section>
+      <section className="space-y-2">
+        <h2 className="font-bold">お客さまへの説明（任意）</h2>
+        <p className="text-xs text-muted">店頭のポップに使います。レシピの画面の「店頭のポップを作る」で、AIに下書きしてもらうこともできます。</p>
+        {field("説明（改行した所で行が分かれます）", <textarea className={`${ui.input} h-20`} maxLength={POP_LIMITS.description} value={d.pop?.description ?? ""} placeholder="例：りんごの酸味とバターの香りが&#10;しっとりした生地に広がるケーキ" onChange={(e) => set({ pop: { ...d.pop, description: e.target.value } })} />)}
+        {field("英語の品名", <input className={ui.input} maxLength={POP_LIMITS.nameEn} value={d.pop?.nameEn ?? ""} placeholder="Baked Apple Cake" onChange={(e) => set({ pop: { ...d.pop, nameEn: e.target.value } })} />)}
       </section>
       {field("メモ（お店の中だけ）", <textarea className={`${ui.input} h-20`} value={d.memo ?? ""} onChange={(e) => set({ memo: e.target.value })} />)}
       {!id && (

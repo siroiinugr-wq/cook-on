@@ -99,6 +99,7 @@ export function RecipeDetailPage() {
           <Link to={`/recipes/${recipe.id}/work${q}`} className={`${ui.primary} flex items-center justify-center gap-1.5`}><Icon name="play" />作業モード</Link>
           <Link to={`/recipes/${recipe.id}/label${q}`} className={`${ui.secondary} flex items-center justify-center gap-1.5`}><Icon name="printer" />ラベルを作る</Link>
         </div>
+        <Link to={`/pops?add=${recipe.id}`} className={`${ui.secondary} flex items-center justify-center gap-1.5`}><Icon name="tag" />店頭のポップを作る{recipe.pop?.description ? "" : "（説明はAIで下書きできます）"}</Link>
       </section>
 
       <section className={ui.card}>

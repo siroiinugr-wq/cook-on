@@ -28,6 +28,8 @@ export const CREDIT_COST = {
   priceSearch: 1,
   /** 材料1つの売り場と値段を Google 検索つきのAIで比べる：1回ごと */
   priceCompare: 1,
+  /** ポップの説明と英語の品名の下書き：POP_DRAFT_BATCH 品ごと */
+  popDraft: 1,
   /** 成分の分からない材料の100gあたりの栄養成分を Google 検索つきのAIで調べる：NUTRITION_SEARCH_BATCH 品ごと（見つからなかった品は戻す） */
   nutritionSearch: 1,
   /** 原価ダウン・新作の提案（1回の質問） */
@@ -44,6 +46,7 @@ export const ACTION_LABEL: Record<CreditAction | "purchase" | "grant" | "welcome
   aiSuggest: "AIに相談",
   labelName: "ラベルの名前をAIで提案",
   recipeCategory: "レシピの分類をAIで提案",
+  popDraft: "ポップの説明をAIで下書き",
   invoicePhoto: "レシート・納品書から仕入れ値を読む",
   sizeSearch: "仕入れ品の量をネットで確かめる",
   priceSearch: "仕入れ値をネットで調べる",
@@ -100,6 +103,13 @@ export const RECIPE_CATEGORY_MAX = 300;
 
 export function recipeCategoryCredits(n: number): number {
   return Math.ceil(Math.min(n, RECIPE_CATEGORY_MAX) / RECIPE_CATEGORY_BATCH) * CREDIT_COST.recipeCategory;
+}
+/** ポップの説明と英語の品名の下書き：1クレジットで何品まで（文を作るので分類より少なめ）・1回に頼める品数 */
+export const POP_DRAFT_BATCH = 5;
+export const POP_DRAFT_MAX = 30;
+
+export function popDraftCredits(n: number): number {
+  return Math.ceil(Math.min(n, POP_DRAFT_MAX) / POP_DRAFT_BATCH) * CREDIT_COST.popDraft;
 }
 export const IMPORT_CHUNK_CHARS = 6000;
 /** 1回の取り込みの上限（これを超えるファイルは分けてもらう） */

@@ -25,6 +25,7 @@ const AI: { to: string; icon: IconName; title: string; sub: string; action: Cred
   { to: "/", icon: "search", title: "栄養成分をネットで調べる", sub: "成分表に無い材料の100gあたりの成分を、袋の表示などから", action: "nutritionSearch", where: "レシピのラベルか栄養成分から" },
   { to: "/tidy#link", icon: "link", title: "共有の材料に結ぶ（AIで探す）", sub: "成分表・アレルゲン・参考価格がつく", action: "aiMatch" },
   { to: "/tidy#category", icon: "sparkle", title: "レシピの分類の案", sub: "分類・種類と、自家製材料（生地・クリームなど）を見分ける", action: "recipeCategory" },
+  { to: "/pops", icon: "tag", title: "店頭のポップの説明と英語名", sub: "名前と材料から、名刺サイズのポップの文を下書き", action: "popDraft" },
   { to: "/tidy#label", icon: "tag", title: "ラベルの名前の案", sub: "キビ糖→きび砂糖のような品質表示の名前", action: "labelName" },
   { to: "/products", icon: "box", title: "既製品のパッケージを読む", sub: "裏を撮ると原材料とアレルゲンを下書き", action: "productPhoto" },
   { to: "/", icon: "chat", title: "AIに相談", sub: "原価を下げる案・新しい商品の案", action: "aiSuggest", where: "レシピを開いて" },

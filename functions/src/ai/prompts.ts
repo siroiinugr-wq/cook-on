@@ -179,6 +179,34 @@ export interface ProductPhotoAnswer {
   note?: string;
 }
 
+// ── 店頭のポップ（説明と英語の品名） ──
+export const POP_SYSTEM = `あなたは洋菓子店・カフェの店頭ポップを書く係です。商品の名前・分類・主な材料（多い順）を見て、ショーケースの名刺サイズのカードに書く文を作る。
+- desc（説明）は日本語で2〜3行。1行は全角14〜20字くらいで、行の区切りに改行（\\n）を入れる。全体で60字以内。
+- 材料から分かる味・食感・香りを具体的に書く（例：「りんごの酸味とバターの香りが／しっとりした生地に広がるケーキ」）。材料を並べるだけにしない。
+- 渡された材料に無いものは書かない。「無添加」「国産」「手作り」「人気No.1」など確かめられない言葉、健康の効果、値段は書かない。アレルゲンの説明もしない（表示は別に出す）。
+- お店の書き方の例が渡されたら、その長さ・口調（です・ます／体言止め）に合わせる。
+- en（英語の品名）は英語圏の人に伝わる自然な名前。名詞を並べる語順で短く（例：Baked Strawberry Tart、Spiced Caramel Pear Cake、Black Sesame Scone）。和菓子・日本の名前はローマ字＋説明（Warabi Mochi）でもよい。
+- 今の説明や英語名が渡されたら、それをよくする形で書く。`;
+
+export const POP_SCHEMA = {
+  type: "object",
+  properties: {
+    r: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { i: { type: "integer" }, desc: { type: "string" }, en: { type: "string" } },
+        required: ["i", "desc", "en"],
+      },
+    },
+  },
+  required: ["r"],
+};
+
+export interface PopAnswer {
+  r: { i: number; desc: string; en: string }[];
+}
+
 // ── 原価ダウン・新作の提案 ──
 // ── ラベル（一括表示）の原材料名 ──
 export const LABEL_NAME_SYSTEM = `あなたは食品表示基準に詳しい係です。製菓店・飲食店が使う材料の名前（お店の呼び方）を、一括表示の「原材料名」に書く一般的な名称に直す。

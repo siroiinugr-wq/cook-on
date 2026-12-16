@@ -6,6 +6,7 @@ import { costCacheOf } from "./cost";
 import { calcPackaging, EMPTY_PACK, packagingRefs, sanitizePackLines, type PackCtx } from "./packaging";
 import type { Ingredient, Recipe, RecipeItem, RecipeStep } from "./types";
 import { isUnit } from "./units";
+import { sanitizePop } from "./pop";
 import { cleanSellRate } from "./sellPrice";
 
 export const RECIPE_LIMITS = { name: 60, items: 80, steps: 40, stepText: 400, tags: 15, tag: 20, memo: 1000, photos: 6 } as const;
@@ -16,6 +17,7 @@ export type RecipeInput = Pick<Recipe, "name" | "category" | "tags" | "items" | 
   photos?: string[];
   labelInfo?: Recipe["labelInfo"];
   packaging?: Recipe["packaging"];
+  pop?: Recipe["pop"];
   sellingTaxRate?: number | null;
 };
 
@@ -66,6 +68,7 @@ export function sanitizeRecipe(raw: unknown): RecipeInput | string {
     photos: (Array.isArray(r.photos) ? r.photos : []).filter((p): p is string => typeof p === "string" && p.length > 0 && (p.length <= 300 || (p.startsWith("data:image/") && p.length <= 400_000))).slice(0, RECIPE_LIMITS.photos),
     packaging: sanitizePackLines(r.packaging),
     ...(r.labelInfo && typeof r.labelInfo === "object" ? { labelInfo: r.labelInfo as Recipe["labelInfo"] } : {}),
+    ...(sanitizePop(r.pop) ? { pop: sanitizePop(r.pop) } : {}),
   };
 }
 

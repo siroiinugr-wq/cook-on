@@ -1,7 +1,8 @@
 // デモモードの「にせの Cloud Functions」。本番の関数と同じ名前・同じ引数・同じ返り値の形にしてある。
 // レシピの保存と版、原価アラートは shared の同じ計算で本物どおりに動く。AIの部分だけ demoAi.ts の簡易版。
 import { RECIPE_KEEP_ON_STAFF_SAVE } from "@shared/staffView";
-import { CREDIT_COST, LABEL_NAME_BATCH, RECIPE_CATEGORY_BATCH, type CreditAction } from "@shared/credits";
+import { CREDIT_COST, LABEL_NAME_BATCH, POP_DRAFT_BATCH, RECIPE_CATEGORY_BATCH, type CreditAction } from "@shared/credits";
+import { sanitizePop } from "@shared/pop";
 import { HOMEMADE_CATEGORY, HOMEMADE_HINT } from "@shared/madeFrom";
 import { DEFAULT_TARGET_RATE } from "@shared/cost";
 import type { PackCtx } from "@shared/packaging";
@@ -107,6 +108,28 @@ export async function demoCall<T>(name: string, data: object): Promise<T> {
         done++;
       }
       return { done } as T;
+    }
+    case "setRecipePop": {
+      let done = 0;
+      for (const r of (d.rows as { recipeId: string; pop: unknown }[]) ?? []) {
+        const p = `${O}/recipes/${r.recipeId}`;
+        const cur = demoGet(p);
+        if (!cur) continue;
+        const { pop: _old, ...rest } = cur;
+        const pop = sanitizePop(r.pop);
+        demoWrite(p, pop ? { ...rest, pop } : rest);
+        done++;
+      }
+      return { done } as T;
+    }
+    case "draftPops": {
+      const ids = (d.recipeIds as string[]) ?? [];
+      return demoWithCredits("popDraft", Math.ceil(ids.length / POP_DRAFT_BATCH), async () => ({
+        result: { drafts: ids.flatMap((id) => {
+          const r = demoGet(`${O}/recipes/${id}`);
+          return r ? [{ recipeId: id, ...demoPopDraft(String(r.name), ((r.items as { name: string }[]) ?? []).map((x) => x.name)) }] : [];
+        }) },
+      })) as Promise<T>;
     }
     case "suggestRecipeCategories": {
       const ids = (d.recipeIds as string[]) ?? [];
@@ -248,4 +271,20 @@ function demoRecipeCategory(name: string): { category: string; subcategory: stri
   const rules: [RegExp, string, string][] = [[/クッキー|サブレ/, "焼菓子", "クッキー"], [/パウンド/, "焼菓子", "パウンドケーキ"], [/マドレーヌ|フィナンシェ/, "焼菓子", "フィナンシェ・マドレーヌ"], [/タルト/, "タルト", ""], [/ケーキ|ショート/, "ケーキ", ""]];
   const hit = rules.find(([re]) => re.test(name));
   return hit ? { category: hit[1], subcategory: hit[2], component: false } : { category: "焼菓子", subcategory: "", component: false };
+}
+
+/** デモのにせのポップの下書き（本物は Gemini が名前と材料から書く） */
+const EN_WORDS: [RegExp, string][] = [
+  [/いちご|苺/, "Strawberry"], [/りんご|林檎|アップル/, "Apple"], [/洋梨|ポワール/, "Pear"], [/レモン/, "Lemon"], [/抹茶/, "Matcha"],
+  [/チョコ|ショコラ/, "Chocolate"], [/チーズ/, "Cheese"], [/キャラメル/, "Caramel"], [/ナッツ|くるみ|アーモンド|ピーカン/, "Nut"], [/胡麻|ごま/, "Sesame"],
+  [/バター/, "Butter"], [/パウンド/, "Pound Cake"], [/タルト/, "Tart"], [/スコーン/, "Scone"], [/クッキー|サブレ/, "Cookie"],
+  [/マドレーヌ/, "Madeleine"], [/フィナンシェ/, "Financier"], [/ケーキ/, "Cake"], [/プリン/, "Pudding"], [/マフィン/, "Muffin"],
+];
+function demoPopDraft(name: string, items: string[]): { nameEn: string; description: string } {
+  const words = EN_WORDS.filter(([re]) => re.test(name)).map(([, w]) => w);
+  const main = items.filter(Boolean).slice(0, 2).join("と");
+  return {
+    nameEn: words.length ? words.join(" ") : "Homemade Sweets",
+    description: `${main ? `${main}の風味を活かした` : "素材の味を活かした"}\nやさしい甘さの${name}`,
+  };
 }
