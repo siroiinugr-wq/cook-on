@@ -38,6 +38,51 @@ export interface LabelInfo {
   nutrition?: boolean;
 }
 
+/** 保存方法の種類（食品表示基準の書き方。冷蔵は10℃以下、冷凍は-18℃以下が一般的な基準） */
+export type StorageKind = "ambient" | "chilled" | "frozen";
+/** 保存方法の初めの文（常温）。前から使っている文なので変えない */
+export const DEFAULT_STORAGE = "直射日光・高温多湿を避けて保存してください";
+export const STORAGE_PRESETS: { kind: StorageKind; label: string; text: string }[] = [
+  { kind: "ambient", label: "常温", text: DEFAULT_STORAGE },
+  { kind: "chilled", label: "要冷蔵", text: "要冷蔵（10℃以下で保存してください）" },
+  { kind: "frozen", label: "要冷凍", text: "要冷凍（-18℃以下で保存してください）" },
+];
+const STORAGE_RANK: Record<StorageKind, number> = { ambient: 0, chilled: 1, frozen: 2 };
+
+/** 保存方法の文から種類を見分ける（自由に書いた文も「冷凍」「冷蔵」「10℃以下」などで判断） */
+export function storageKind(text: string | undefined | null): StorageKind {
+  const t = (text ?? "").normalize("NFKC").replace(/°C/g, "℃");
+  if (/冷凍|-\s*1[58]\s*℃|−\s*1[58]\s*℃/.test(t)) return "frozen";
+  if (/冷蔵|チルド|(?:^|[^\d-])(?:[0-9]|10)\s*℃\s*以下/.test(t)) return "chilled";
+  return "ambient";
+}
+
+/** 決まった文（常温・要冷蔵・要冷凍）のどれか。自由に書いた文なら null */
+export function storagePreset(text: string | undefined | null): StorageKind | null {
+  const t = (text ?? "").trim();
+  return STORAGE_PRESETS.find((p) => p.text === t)?.kind ?? null;
+}
+
+/** いくつかの保存方法のうち一番きびしいもの（詰め合わせ：冷凍 ＞ 冷蔵 ＞ 常温）。同じきびしさなら先のもの */
+export function strictestStorage(texts: (string | undefined | null)[]): { text: string; kind: StorageKind; mixed: boolean } | null {
+  const list = texts.map((t) => (t ?? "").trim()).filter(Boolean);
+  if (!list.length) return null;
+  let best = list[0];
+  for (const t of list) if (STORAGE_RANK[storageKind(t)] > STORAGE_RANK[storageKind(best)]) best = t;
+  const kinds = new Set(list.map(storageKind));
+  return { text: best, kind: storageKind(best), mixed: kinds.size > 1 };
+}
+
+/** a が b よりゆるい（詰め合わせのラベルが中の品目より甘い保存方法になっている） */
+export function storageWeaker(a: string, b: string): boolean {
+  return STORAGE_RANK[storageKind(a)] < STORAGE_RANK[storageKind(b)];
+}
+
+/** 冷蔵で日持ちが短いのに「賞味期限」になっているとき（おおむね5日以内は消費期限が一般的） */
+export function chilledExpiryHint(info: Pick<LabelInfo, "storage" | "expiryKind" | "expiryDays">): boolean {
+  return storageKind(info.storage) === "chilled" && info.expiryKind === "賞味期限" && info.expiryDays > 0 && info.expiryDays <= 5;
+}
+
 /** 枠外に日付を書くときの、枠の中の文 */
 export const DATE_OUTSIDE_TEXT = "枠外下部に記載";
 

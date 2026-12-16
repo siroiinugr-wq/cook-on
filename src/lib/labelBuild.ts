@@ -2,7 +2,7 @@
 // 材料 → LabelLine：添加物は名前からも見分け（shared/additives.ts）、お店で作った材料（madeFrom）は中身のレシピまで開く
 import { additiveLabel, guessAdditive, type AdditiveRule } from "@shared/additives";
 import { calcCost } from "@shared/cost";
-import { buildLabel, DATE_OUTSIDE_TEXT, expiryDate, type LabelInfo, type LabelLine, type LabelResult } from "@shared/label";
+import { buildLabel, DATE_OUTSIDE_TEXT, DEFAULT_STORAGE, expiryDate, type LabelInfo, type LabelLine, type LabelResult } from "@shared/label";
 import type { Ingredient, Recipe } from "@shared/types";
 import type { OrgSettings } from "../hooks/useOrg";
 
@@ -61,7 +61,7 @@ export function buildRecipeLabel(recipe: Recipe, ingById: Map<string, Ingredient
 export function labelInfoFor(recipe: Recipe, s: OrgSettings): LabelInfo {
   return {
     productName: recipe.category || "菓子",
-    storage: s.labelStorage || "直射日光・高温多湿を避けて保存してください",
+    storage: s.labelStorage || DEFAULT_STORAGE,
     expiryDays: s.labelExpiryDays || 7,
     expiryKind: s.labelExpiryKind,
     dateOutside: s.labelDateOutside,

@@ -2,7 +2,7 @@
 // 最終的な表示の責任はお店にあるので、自動で作った文は必ず直せるようにし、確かめてほしい点を並べて出す
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { labelMissing, LABEL_PAPERS, paperOf, type LabelInfo } from "@shared/label";
+import { chilledExpiryHint, labelMissing, LABEL_PAPERS, paperOf, type LabelInfo } from "@shared/label";
 import type { Recipe } from "@shared/types";
 import { useOrgCtx } from "../contexts/OrgContext";
 import { useIngredients } from "../hooks/useIngredients";
@@ -23,6 +23,7 @@ import { nutritionLabelText, nutritionLeaves, recipeNutrition, subRecipes } from
 import { NutritionFill } from "../components/recipe/NutritionFill";
 import { useNutritionOf } from "../hooks/useRecipeNutrition";
 import { NumInput } from "../components/common/NumInput";
+import { StorageField } from "../components/label/StorageField";
 
 const PAPER_KEY = "cookon-labelPaper";
 export const readPaper = () => { try { return localStorage.getItem(PAPER_KEY); } catch { return null; } };
@@ -140,8 +141,14 @@ export function LabelPage() {
           <div className="grid grid-cols-2 gap-2">
             <label className="space-y-1"><span className={ui.label}>内容量</span>
               <input className={input} value={info.content ?? ""} placeholder={built.contentText} onChange={(e) => set({ content: e.target.value || undefined })} /></label>
-            <label className="space-y-1"><span className={ui.label}>保存方法</span><input className={input} value={info.storage} onChange={(e) => set({ storage: e.target.value })} /></label>
           </div>
+          <StorageField value={info.storage} inputClass={input} onChange={(storage) => set({ storage })} />
+          {chilledExpiryHint(info) && (
+            <p className="rounded-lg bg-warn-soft p-2 text-xs text-warn-strong">
+              要冷蔵で日持ちが{info.expiryDays}日の商品は、ふつう「消費期限」で書きます（傷みやすいもの・おおむね5日以内）。
+              <button className="ml-1 underline" onClick={() => set({ expiryKind: "消費期限" })}>消費期限にする</button>
+            </p>
+          )}
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-0.5 h-4 w-4 accent-clay" disabled={!nutText} checked={!!info.nutrition && !!nutText} onChange={(e) => set({ nutrition: e.target.checked })} />
             <span>栄養成分表示（熱量・たんぱく質・脂質・炭水化物・食塩相当量）を入れる
@@ -171,7 +178,7 @@ export function LabelPage() {
             <label className="space-y-1"><span className={ui.label}>製造者の名前</span><input className={input} value={info.manufacturer} onChange={(e) => set({ manufacturer: e.target.value })} /></label>
             <label className="space-y-1"><span className={ui.label}>製造者の住所（必須）</span><input className={input} value={info.manufacturerAddress ?? ""} placeholder="都道府県から" onChange={(e) => set({ manufacturerAddress: e.target.value })} /></label>
           </div>
-          {canEdit && <button className="text-sm text-clay-strong underline" onClick={remember}>このラベルの内容をレシピに覚える（まとめて印刷でも使います）</button>}
+          {canEdit && <button className="text-sm text-clay-strong underline" onClick={remember}>このラベルの内容（保存方法・期限など）をこの商品に覚える（まとめて印刷でも使います）</button>}
           {msg && <p className="text-sm text-ink-soft">{msg}</p>}
         </section>
         <section className={`${ui.card} space-y-2`}>
