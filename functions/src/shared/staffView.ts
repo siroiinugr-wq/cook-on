@@ -5,10 +5,10 @@
 /** スタッフに見せない材料の項目（仕入れ値・税の形・参考価格の印・ネットの値段・比べた結果・仕入れ先） */
 export const INGREDIENT_MONEY_KEYS = ["purchasePrice", "priceTax", "priceSource", "refWeb", "offers", "supplier"] as const;
 /** スタッフに見せないレシピの項目（売価・目標原価率・原価・包装） */
-export const RECIPE_MONEY_KEYS = ["sellingPrice", "targetCostRate", "costCache", "packaging", "packagingIds", "packagingSetIds"] as const;
+export const RECIPE_MONEY_KEYS = ["sellingPrice", "sellingTaxRate", "targetCostRate", "costCache", "packaging", "packagingIds", "packagingSetIds"] as const;
 
 /** スタッフがレシピを保存したとき、今のレシピから引き継ぐ項目（画面の写しには無いので、消さないように） */
-export const RECIPE_KEEP_ON_STAFF_SAVE = ["sellingPrice", "targetCostRate", "packaging"] as const;
+export const RECIPE_KEEP_ON_STAFF_SAVE = ["sellingPrice", "sellingTaxRate", "targetCostRate", "packaging"] as const;
 
 export const STAFF_RECIPES = "staffRecipes";
 export const STAFF_INGREDIENTS = "staffIngredients";
