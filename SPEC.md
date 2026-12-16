@@ -20,3 +20,4 @@
 ## 決定事項（日付つきで1行ずつ足す）
 - 2026-12-16: Claude と GPT の共同作業のため AGENTS.md・SPEC.md・PR テンプレート・監査の依頼文を入れた
 - 2026-12-16: 案件メモを CLAUDE.md から docs/PROJECT_MEMO.md に移した（CLAUDE.md は AGENTS.md と案件メモを読み込むだけ）
+- 2026-12-16: 開発タスクは Linear に集約し、Claude が開発、GPT が検証・改善提案を担当する。運用手順は AGENTS.md に記載。
