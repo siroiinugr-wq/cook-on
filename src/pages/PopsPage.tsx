@@ -3,7 +3,7 @@
 // 説明と英語の品名はレシピの pop に任意で持ち、AI が名前と材料から下書きできる（draftPops、5品で1クレジット）。
 // 値段は売価（税抜）を税込に直して出す（お客さまに見せる値段は総額表示。shared/pop.ts の popPriceYen だけで決める）。
 // 印刷はラベルと同じ部品（SheetPrint・テスト印刷・ずれ直し）
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { popDraftCredits, POP_DRAFT_MAX } from "@shared/credits";
 import {
@@ -13,7 +13,9 @@ import {
 import type { Recipe } from "@shared/types";
 import { useOrgCtx } from "../contexts/OrgContext";
 import { useCol } from "../hooks/useData";
-import { call, newRequestId } from "../lib/store";
+import { call, newId, newRequestId, removeDoc, saveDoc } from "../lib/store";
+import { toMatchKey } from "@shared/matchKey";
+import { useConfirm } from "../components/common/ConfirmDialog";
 import { popPng, popSvg, saveBlob, layoutPop, type PopData } from "../lib/popImage";
 import { PageHead } from "../components/common/Layout";
 import { Icon } from "../components/common/Icon";
@@ -29,6 +31,19 @@ import { PopCard } from "../components/pop/PopCard";
 /** 1品の行。name・nameEn・description・price は画面で直した値（price は税込の円） */
 interface Row { recipeId: string; count: number; name: string; nameEn: string; description: string; price: number | null }
 interface Draft { recipeId: string; nameEn: string; description: string }
+/** よく使うポップのセット organizations/{orgId}/popSets/{id}（品・枚数・品名と値段を直した分・見た目・用紙） */
+interface SetRow { recipeId: string; count: number; name?: string; price?: number | null }
+interface PopSet { id: string; name: string; rows: SetRow[]; style?: Partial<PopStyle>; paper?: string }
+/** この端末に残す作業中の内容（画面を離れても、次に開くと続きから） */
+interface WorkState { added: string[]; edits: Record<string, Partial<Row>>; setId: string | null; setName: string }
+
+const workKey = (orgId: string) => `cookon-popDraft:${orgId}`;
+function readWork(orgId: string, add: string | null): WorkState {
+  let w: WorkState = { added: [], edits: {}, setId: null, setName: "" };
+  try { const v = localStorage.getItem(workKey(orgId)); if (v) w = { ...w, ...JSON.parse(v) }; } catch { /* 読めなければ空から */ }
+  if (add && !w.added.includes(add)) w = { ...w, added: [...w.added, add] };
+  return w;
+}
 
 const PAPER_KEY = "cookon-popPaper";
 const STYLE_KEY = "cookon-popStyle";
@@ -44,9 +59,18 @@ export function PopsPage() {
   const all = useCol<Recipe>(recipesPath);
   const recipes = useMemo(() => all.list.filter((r) => !(r as { archived?: boolean }).archived).map((r) => r as Recipe).sort((a, b) => a.name.localeCompare(b.name, "ja")), [all.list]);
   const byId = useMemo(() => new Map(all.list.map((r) => [r.id, r as Recipe])), [all.list]);
-  const [added, setAdded] = useState<string[]>(() => (params.get("add") ? [params.get("add")!] : []));
+  const [work0] = useState(() => readWork(orgId, params.get("add")));
+  const [added, setAdded] = useState<string[]>(work0.added);
   // 画面で直した値（レシピから読んだ値の上書き）。レシピが読み込まれる前に足した品もあるので、行は表示のときに作る
-  const [edits, setEdits] = useState<Record<string, Partial<Row>>>({});
+  const [edits, setEdits] = useState<Record<string, Partial<Row>>>(work0.edits);
+  const [setId, setSetId] = useState<string | null>(work0.setId);
+  const [setName, setSetName] = useState(work0.setName);
+  const sets = useCol<Omit<PopSet, "id">>(`organizations/${orgId}/popSets`);
+  const confirm = useConfirm();
+  // 作業中の内容はこの端末に残す（選んだ品・枚数・直した品名と値段・呼び出したセット）
+  useEffect(() => keep(workKey(orgId), { added, edits, setId, setName }), [orgId, added, edits, setId, setName]);
+  const [saveState, setSaveState] = useState<"" | "saving" | "saved" | "error">("");
+  const sent = useRef("");
   const [paperId, setPaperId] = useState(() => { try { return localStorage.getItem(PAPER_KEY) ?? POP_PAPERS[0].id; } catch { return POP_PAPERS[0].id; } });
   const [style, setStyleState] = useState<PopStyle>(() => read(STYLE_KEY, DEFAULT_POP_STYLE));
   const [start, setStart] = useState(1);
@@ -67,12 +91,31 @@ export function PopsPage() {
   }), [added, byId, edits, org.settings]);
   const setRow = (id: string, p: Partial<Row>) => setEdits((cur) => ({ ...cur, [id]: { ...cur[id], ...p } }));
   const dataOf = (r: Row): PopData => ({ name: r.name, nameEn: r.nameEn, description: r.description, price: popPriceText(r.price, style.priceFormat) + (style.taxNote && r.price ? "(税込)" : "") });
-  // レシピに覚えた内容と違う品（「レシピに覚える」の対象）
+  // レシピに保存した内容と違う品（自動で保存する）
   const changed = rows.filter((r) => {
     const now = sanitizePop({ nameEn: r.nameEn, description: r.description });
     const was = sanitizePop(r.recipe.pop);
     return (now?.nameEn ?? "") !== (was?.nameEn ?? "") || (now?.description ?? "") !== (was?.description ?? "");
   });
+  // 説明と英語の品名は、打ち終わって少し待ったらレシピに保存する（setRecipePop。版は上げない）
+  const pending = JSON.stringify(changed.map((r) => [r.recipeId, r.nameEn, r.description]));
+  useEffect(() => {
+    if (!canEdit || !changed.length || pending === sent.current) return;
+    const t = setTimeout(async () => {
+      sent.current = pending;
+      setSaveState("saving");
+      try {
+        await call("setRecipePop", { orgId, rows: changed.map((r) => ({ recipeId: r.recipeId, pop: { nameEn: r.nameEn, description: r.description } })) });
+        setSaveState("saved");
+      } catch {
+        sent.current = "";
+        setSaveState("error");
+      }
+    }, 1200);
+    return () => clearTimeout(t);
+    // changed は pending と同じ中身なので、pending だけを見る
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending, canEdit, orgId]);
   const empty = rows.filter((r) => !r.description.trim() || !r.nameEn.trim());
   const aiOk = canRun("popDraft");
 
@@ -102,7 +145,7 @@ export function PopsPage() {
         }
         return next;
       });
-      setMsg(`${r.drafts.length}品の下書きを入れました。言い回しを直してから「レシピに覚える」を押すと、次からこの文で始まります。`);
+      setMsg(`${r.drafts.length}品の下書きを入れました。直した文もそのままレシピに保存されます。`);
     } catch (e) {
       setMsg(e instanceof Error ? e.message : String(e));
     } finally {
@@ -110,22 +153,44 @@ export function PopsPage() {
     }
   }
 
-  async function remember() {
-    setBusy(true);
-    setMsg("");
+  /** 今の品・枚数・直した品名と値段・見た目・用紙を、よく使うセットとして保存する（同じ店のみんなが呼び出せる） */
+  async function saveSet(asNew: boolean) {
+    if (!rows.length) return;
+    const name = setName.trim() || rows.map((r) => r.name).slice(0, 3).join("・").slice(0, 40);
+    const id = !asNew && setId ? setId : newId(`organizations/${orgId}/popSets`);
+    const setRows: SetRow[] = rows.slice(0, 60).map((r) => {
+      const e = edits[r.recipeId] ?? {};
+      return { recipeId: r.recipeId, count: r.count, ...(e.name !== undefined && e.name !== r.recipe.name ? { name: e.name.slice(0, 60) } : {}), ...("price" in e ? { price: e.price ?? null } : {}) };
+    });
     try {
-      await call("setRecipePop", { orgId, rows: changed.map((r) => ({ recipeId: r.recipeId, pop: { nameEn: r.nameEn, description: r.description } })) });
-      // 覚えた分は画面の上書きを外す（レシピの値がそのまま出る）
-      setEdits((cur) => Object.fromEntries(Object.entries(cur).map(([id, e]) => {
-        const { nameEn: _n, description: _d, ...rest } = e;
-        return [id, rest];
-      })));
-      setMsg(`${changed.length}品の説明と英語の品名をレシピに覚えました。`);
-    } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
+      await saveDoc(`organizations/${orgId}/popSets/${id}`, { name: name.slice(0, 40), rows: setRows, style, paper: paper.id }, { merge: false });
+      setSetId(id);
+      setSetName(name);
+      setMsg(`「${name}」を保存しました。次から上の一覧で呼び出せます。`);
+    } catch {
+      setMsg("保存できませんでした。");
     }
+  }
+  function loadSet(s: PopSet) {
+    setAdded(s.rows.map((r) => r.recipeId));
+    setEdits(Object.fromEntries(s.rows.map((r) => [r.recipeId, { count: r.count, ...(r.name ? { name: r.name } : {}), ...("price" in r ? { price: r.price ?? null } : {}) }])));
+    if (s.style) setStyle(s.style);
+    if (s.paper) pickPaper(s.paper);
+    setSetId(s.id);
+    setSetName(s.name);
+    setMsg("");
+  }
+  async function dropSet(s: PopSet) {
+    if (!(await confirm({ title: `「${s.name}」を消しますか？`, body: "レシピと、レシピに保存した説明・英語の品名は消えません。", ok: "消す" }))) return;
+    await removeDoc(`organizations/${orgId}/popSets/${s.id}`);
+    if (setId === s.id) setSetId(null);
+  }
+  async function clearAll() {
+    if (!(await confirm({ title: "並べた品をすべて外しますか？", body: "レシピに保存した説明・英語の品名は消えません。", ok: "すべて外す" }))) return;
+    setAdded([]);
+    setEdits({});
+    setSetId(null);
+    setSetName("");
   }
 
   async function exportOne(r: Row, kind: "png" | "svg") {
@@ -148,8 +213,10 @@ export function PopsPage() {
         <PageHead title="ポップを作る" back={params.get("add") ? `/recipes/${params.get("add")}` : "/"} />
         <p className="text-xs text-muted">
           ショーケースや棚に置く、品名・英語の品名・説明・値段のカードです。名刺サイズなら A4 に10枚並べて刷れます（市販の名刺用紙か、普通紙に刷って切り取り線で切る）。
-          説明と英語の品名は「レシピに覚える」を押すと、次からその文で始まります。
+          説明と英語の品名はレシピに自動で保存し、並べた品はこの端末に残ります。
         </p>
+
+        {sets.list.length > 0 && <PopSetList sets={sets.list as PopSet[]} current={setId} canEdit={canEdit} onLoad={loadSet} onDrop={dropSet} nameOf={(id) => byId.get(id)?.name ?? "（消したレシピ）"} />}
 
         <section className={`${ui.card} space-y-3`}>
           {rows.length === 0 && <p className="text-sm text-muted">下の欄でレシピを探して足してください。</p>}
@@ -200,13 +267,31 @@ export function PopsPage() {
                   <Icon name="sparkle" className="h-4 w-4" />空の欄をAIで下書き（{Math.min(empty.length, POP_DRAFT_MAX)}品）<CostTag credits={popDraftCredits(empty.length)} />
                 </button>
               )}
-              {canEdit && changed.length > 0 && (
-                <button className={`${ui.secondary} !py-2 text-sm`} disabled={busy} onClick={remember}>説明と英語の品名をレシピに覚える（{changed.length}品）</button>
-              )}
+              <button className="ml-auto text-xs text-muted underline" onClick={clearAll}>すべて外す</button>
             </div>
+          )}
+          {rows.length > 0 && (
+            <p className="text-xs text-muted">
+              {canEdit
+                ? <>説明と英語の品名は、打つとレシピに自動で保存します{saveState === "saving" ? "（保存中…）" : saveState === "saved" && !changed.length ? "（保存しました）" : saveState === "error" ? "" : ""}。並べた品・枚数・品名と値段の直しはこの端末に残り、次に開くと続きから始まります。</>
+                : "説明・品名・値段の直しはこの端末だけに残ります（レシピに保存するには編集できる役割が要ります）。"}
+              {saveState === "error" && <span className="text-ng"> レシピに保存できませんでした。通信を確かめてください。</span>}
+            </p>
           )}
           {msg && <p className="text-sm text-ink-soft">{msg}</p>}
         </section>
+
+        {canEdit && rows.length > 0 && (
+          <section className={`${ui.card} space-y-2`}>
+            <p className="text-sm font-bold">よく使うセットとして保存</p>
+            <p className="text-xs text-muted">「焼き菓子の棚」「冬のケーキ」のように、品・枚数・見た目・用紙をまとめて保存すると、お店のみんなが次から呼び出せます。</p>
+            <input className={input} maxLength={40} placeholder={rows.map((r) => r.name).slice(0, 3).join("・")} value={setName} onChange={(e) => setSetName(e.target.value)} />
+            <div className="flex flex-wrap gap-2">
+              {setId && sets.list.some((x) => x.id === setId) && <button className={`${ui.primary} !py-2 text-sm`} onClick={() => saveSet(false)}>上書き保存</button>}
+              <button className={`${setId ? ui.secondary : ui.primary} !py-2 text-sm`} onClick={() => saveSet(true)}>{setId ? "別のセットとして保存" : "保存する"}</button>
+            </div>
+          </section>
+        )}
 
         <section className={`${ui.card} space-y-3`}>
           <p className="text-sm font-bold">見た目</p>
@@ -248,5 +333,45 @@ export function PopsPage() {
           render={(d) => <PopCard d={d} w={paper.w} h={paper.h} style={style} guide={!!paper.sheet && style.cutGuide} />} />
       )}
     </div>
+  );
+}
+
+/** よく使うポップのセットの一覧（名前・中の品で探せる） */
+function PopSetList({ sets, current, canEdit, onLoad, onDrop, nameOf }: {
+  sets: PopSet[]; current: string | null; canEdit: boolean;
+  onLoad: (s: PopSet) => void; onDrop: (s: PopSet) => void; nameOf: (recipeId: string) => string;
+}) {
+  const [open, setOpen] = useState(current === null);
+  const [q, setQ] = useState("");
+  const sorted = useMemo(() => sets.slice().sort((a, b) => a.name.localeCompare(b.name, "ja")), [sets]);
+  const k = toMatchKey(q);
+  const label = (r: SetRow) => r.name || nameOf(r.recipeId);
+  const shown = q.trim() ? sorted.filter((s) => [s.name, ...s.rows.map(label)].some((x) => toMatchKey(x).includes(k))) : sorted;
+  const cur = sets.find((s) => s.id === current);
+  return (
+    <section className={`${ui.card} space-y-2`}>
+      <button className="flex w-full items-center gap-2 text-left" onClick={() => setOpen(!open)}>
+        <span className={`${ui.label} flex-1`}>よく使うポップのセット（{sets.length}件）{!open && cur && <span className="ml-2 font-bold text-ink">「{cur.name}」を呼び出し中</span>}</span>
+        <span className="text-xs text-clay-strong underline">{open ? "閉じる" : "一覧を開く"}</span>
+      </button>
+      {open && (
+        <>
+          {sets.length > 5 && <input className={input} placeholder="名前・中の品で探す" value={q} onChange={(e) => setQ(e.target.value)} />}
+          <ul className="max-h-80 divide-y divide-line overflow-y-auto rounded-xl border border-line">
+            {shown.map((s) => (
+              <li key={s.id} className={`flex items-center gap-2 px-3 py-2 ${current === s.id ? "bg-clay-soft" : ""}`}>
+                <button className="min-w-0 flex-1 text-left" onClick={() => { onLoad(s); setOpen(false); }}>
+                  <span className="block truncate text-sm font-medium">{s.name}</span>
+                  <span className="block truncate text-xs text-muted">{s.rows.map((r) => `${label(r)}×${r.count}`).join("、")}</span>
+                </button>
+                <span className="shrink-0 text-xs text-clay-strong">呼び出す</span>
+                {canEdit && <button aria-label="消す" className="shrink-0 p-1 text-faint" onClick={() => onDrop(s)}><Icon name="trash" className="h-4 w-4" /></button>}
+              </li>
+            ))}
+            {!shown.length && <li className="px-3 py-2 text-sm text-muted">見つかりません。</li>}
+          </ul>
+        </>
+      )}
+    </section>
   );
 }

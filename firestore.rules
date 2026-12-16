@@ -144,6 +144,16 @@ service cloud.firestore {
         allow delete: if canEdit(orgId);
       }
 
+      // よく使う店頭のポップのセット（品・枚数・直した品名と値段・見た目・用紙。/pops で呼び出す）
+      match /popSets/{id} {
+        allow read: if isMember(orgId);
+        allow create, update: if canEdit(orgId)
+          && request.resource.data.keys().hasOnly(['name', 'rows', 'style', 'paper', 'updatedAt', 'createdAt', 'createdBy'])
+          && str(request.resource.data.name, 40) && request.resource.data.name.size() > 0
+          && request.resource.data.rows is list && request.resource.data.rows.size() > 0 && request.resource.data.rows.size() <= 60;
+        allow delete: if canEdit(orgId);
+      }
+
       // 保存したレシピの無い品目（コーヒー豆・仕入れた商品など。詰め合わせのラベルで探して使い回す）
       match /labelItems/{id} {
         allow read: if isMember(orgId);
