@@ -9,7 +9,7 @@ import { useConfirm } from "../common/ConfirmDialog";
 import { Sheet } from "../common/Sheet";
 import { ui } from "../common/ui";
 import { numText } from "../../lib/num";
-import { SaveBar, sameValue, useUnsaved } from "../common/Unsaved";
+import { SheetSaveBar, sameValue, useUnsaved } from "../common/Unsaved";
 
 export function PackagingSheet({ orgId, uid, mat, usedIn, onClose }: { orgId: string; uid: string; mat: PackagingMaterial | null; usedIn: number; onClose: () => void }) {
   const [name, setName] = useState(mat?.name ?? "");
@@ -81,9 +81,7 @@ export function PackagingSheet({ orgId, uid, mat, usedIn, onClose }: { orgId: st
           <input className={ui.input} value={supplier} maxLength={60} onChange={(e) => setSupplier(e.target.value)} /></label>
         {mat && usedIn > 0 && <p className="text-xs text-muted">{usedIn}件のレシピ・セットで使っています。値段を変えると、使っているレシピの原価も自動で計算し直します。</p>}
         {err && <p className="text-sm text-ng">{err}</p>}
-        {dirty
-          ? <SaveBar sheet show busy={busy} disabled={!name.trim()} onSave={save} note={name.trim() ? "まだ保存していません" : "名前を入れると保存できます"} />
-          : <button disabled={busy || !name.trim()} onClick={save} className={`w-full ${ui.primary}`}>{busy ? "保存しています…" : "保存する"}</button>}
+        <SheetSaveBar dirty={dirty} busy={busy} disabled={!name.trim()} onSave={save} note={!name.trim() ? "名前を入れると保存できます" : undefined} />
         {mat && <button onClick={remove} className={`w-full ${ui.quiet} text-ng`}>この資材を消す</button>}
       </div>
     </Sheet>

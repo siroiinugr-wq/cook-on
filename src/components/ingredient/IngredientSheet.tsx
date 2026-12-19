@@ -1,6 +1,6 @@
 // 材料の登録・編集。仕入れ値を変えると、使っているレシピの原価が自動で計算し直され、目標を超えたらお知らせが出る
 import { useState, type ReactNode } from "react";
-import { SaveBar, sameValue, useUnsaved } from "../common/Unsaved";
+import { SheetSaveBar, sameValue, useUnsaved } from "../common/Unsaved";
 import { Link } from "react-router-dom";
 import { ALLERGENS, allergenName, type AllergenId } from "@shared/allergens";
 import { fromExTax, PRICE_TAX_OPTIONS, toExTax, unitCostPerGram, yen } from "@shared/cost";
@@ -248,9 +248,7 @@ export function IngredientSheet({ orgId, uid, ing, usedIn, usedBy = [], recipes 
           </div>
         )}
         {err && <p className="text-sm text-ng">{err}</p>}
-        {dirty
-          ? <SaveBar sheet show busy={busy} disabled={!d.name.trim()} onSave={save} note={d.name.trim() ? "まだ保存していません" : "名前を入れると保存できます"} />
-          : <button disabled={busy || !d.name.trim()} onClick={save} className={`w-full ${ui.primary}`}>{busy ? "保存しています…" : "保存する"}</button>}
+        <SheetSaveBar dirty={dirty} busy={busy} disabled={!d.name.trim()} onSave={save} note={!d.name.trim() ? "名前を入れると保存できます" : undefined} />
         {ing && <button onClick={remove} className={`w-full ${ui.quiet} text-ng`}>この材料を消す</button>}
       </div>
     </Sheet>
