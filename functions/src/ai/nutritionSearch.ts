@@ -6,7 +6,7 @@
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { NUTRITION_SEARCH_BATCH, NUTRITION_SEARCH_MAX } from "../shared/credits";
-import { cleanWebNutrition } from "../shared/nutrition";
+import { cleanWebNutrition, LABEL_NUTRIENTS, nutritionComplete } from "../shared/nutrition";
 import type { GlobalIngredient, GlobalSuggestion, Ingredient, NutritionWeb } from "../shared/types";
 import { GEMINI_API_KEY, REGION } from "./config";
 import { addUsage, callGeminiSearchJson, type Usage } from "./gemini";
@@ -18,7 +18,11 @@ const SEARCH_PARALLEL = 4;
 /** これより自信が低ければ入れない */
 const MIN_CONFIDENCE = 0.5;
 
-const hasKcal = (n: Record<string, number> | null | undefined) => !!n && typeof n.kcal === "number";
+/** ラベルの5項目がそろっているか（熱量だけでは足りない。2026-12-19） */
+const hasKcal = (n: Record<string, number> | null | undefined) => nutritionComplete(n);
+/** お店が手で入れた項目は残し、空の項目だけネットの値で埋める */
+const fillGaps = (own: Record<string, number> | null | undefined, web: Record<string, number>) =>
+  Object.fromEntries(LABEL_NUTRIENTS.map((k) => [k, typeof own?.[k] === "number" && Number.isFinite(own[k]) && own[k] >= 0 ? own[k] : web[k]]));
 
 /** 材料1つを調べる。見つからない・値がおかしい・自信が低ければ found は null */
 export async function searchNutrition(m: { name: string; aliases?: string[]; labelName?: string; category?: string }): Promise<{ found: NutritionWeb | null; usage: Usage }> {
@@ -82,10 +86,11 @@ export const fillNutritionFromWeb = onCall({ region: REGION, timeoutSeconds: 300
           // 調べている間にお店が手で入れていたら変えない
           const cur = await col.doc(i.id).get();
           if (!cur.exists || hasKcal(cur.get("nutrition"))) return;
-          await col.doc(i.id).update({ nutrition: w.values, nutritionSource: "ai", nutritionWeb: w });
+          const values = fillGaps(cur.get("nutrition"), w.values);
+          await col.doc(i.id).update({ nutrition: values, nutritionSource: "ai", nutritionWeb: w });
           filled++;
           names.push(i.name);
-          items.push({ id: i.id, values: w.values, basis: w.basis, at: w.at });
+          items.push({ id: i.id, values, basis: w.basis, at: w.at });
           // 共有の材料に成分が無ければ、運営の精査画面に提案する（採用されるとほかのお店にも入る）
           if (g && !waiting.has(g.id)) {
             waiting.add(g.id);

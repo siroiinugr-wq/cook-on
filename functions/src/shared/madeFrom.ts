@@ -4,6 +4,7 @@
 import { sortAllergens } from "./allergens";
 import { calcCost, round2 } from "./cost";
 import { toMatchKey } from "./matchKey";
+import { missingNutrients, LABEL_NUTRIENTS } from "./nutrition";
 import type { Ingredient, RecipeItem } from "./types";
 import { toGrams } from "./units";
 
@@ -29,10 +30,12 @@ export function madeFromNutrition(items: RecipeItem[], ingById: Map<string, Ingr
     if (g === null || g <= 0) { missing += 1; continue; }
     grams += g;
     const n = ing ? nutOf(ing) : null;
-    const keys = n ? Object.keys(n).filter((k) => typeof n[k] === "number" && Number.isFinite(n[k])) : [];
-    if (!n || !keys.length) { missing += 1; continue; }
-    // 中身にまた自家製の材料があり、その中身に成分の分からない行が残っていれば、こちらも欠けている（入れ子でもラベルに少ない値を出さない）
-    if (ing?.madeFrom && (ing.nutritionMissing ?? 0) > 0) missing += 1;
+    const lack = missingNutrients(n);
+    if (!n || lack.length === LABEL_NUTRIENTS.length) { missing += 1; continue; }
+    // ラベルの5項目のどれかが空（熱量だけ入っているなど）、または中身にまた自家製の材料があり、その中身に成分の分からない行が残っていれば、
+    // こちらも欠けている（入れ子でもラベルに少ない値を出さない。2026-12-19：以前は熱量だけの材料も「分かる」と数えた）
+    if (lack.length || (ing?.madeFrom && (ing.nutritionMissing ?? 0) > 0)) missing += 1;
+    const keys = Object.keys(n).filter((k) => typeof n[k] === "number" && Number.isFinite(n[k]) && n[k] >= 0);
     known += 1;
     for (const k of keys) sum[k] = (sum[k] ?? 0) + (n[k] * g) / 100;
   }

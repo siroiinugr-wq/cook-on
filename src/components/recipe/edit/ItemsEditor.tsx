@@ -31,9 +31,11 @@ interface Props {
   onOpenIngredient?: (ingredientId: string) => void;
   /** 材料の自家製レシピを作りに行く（書きかけはしまってから寄り道し、保存したら戻る） */
   onMakeRecipe?: (ingredientId: string) => void;
+  /** 選ぶ候補に出さない材料（このレシピ自身から作る材料） */
+  exclude?: Set<string>;
 }
 
-export function ItemsEditor({ rows, set, own, orgId, uid, credits, onOpenIngredient, onMakeRecipe }: Props) {
+export function ItemsEditor({ rows, set, own, orgId, uid, credits, onOpenIngredient, onMakeRecipe, exclude }: Props) {
   const [picking, setPicking] = useState<Row | null>(null);
   const [hints, setHints] = useState<Record<string, { id: string; name: string }[]>>({});
   const [busy, setBusy] = useState(false);
@@ -153,7 +155,7 @@ export function ItemsEditor({ rows, set, own, orgId, uid, credits, onOpenIngredi
       )}
       {msg && <p className="text-sm text-ink-soft">{msg}</p>}
       {picking && (
-        <IngredientPicker orgId={orgId} uid={uid} name={picking.name} own={own} onClose={() => setPicking(null)}
+        <IngredientPicker orgId={orgId} uid={uid} name={picking.name} own={exclude?.size ? own.filter((i) => !exclude.has(i.id)) : own} onClose={() => setPicking(null)}
           onPick={(id, name, created) => {
             patch(picking._k, { ingredientId: id, name: picking.name.trim() ? picking.name : name });
             // その場で登録した材料は、続けて仕入れ値・アレルゲン（自家製ならレシピ）を入れる

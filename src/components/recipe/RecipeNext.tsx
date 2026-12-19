@@ -3,7 +3,7 @@
 import { Link } from "react-router-dom";
 import type { Ingredient, Recipe } from "@shared/types";
 import { HOMEMADE_CATEGORY, HOMEMADE_HINT } from "@shared/madeFrom";
-import { ui } from "../common/ui";
+import { Accordion } from "../common/Accordion";
 
 interface Step {
   key: string;
@@ -52,9 +52,9 @@ export function recipeNextSteps(recipe: Recipe, byId: Map<string, Ingredient>, m
 export function RecipeNext({ recipe, byId, money }: { recipe: Recipe; byId: Map<string, Ingredient>; money: boolean }) {
   const steps = recipeNextSteps(recipe, byId, money);
   if (!steps.length) return null;
+  // 初めはたたんでおく（分量の表と「ほかのレシピの材料にする」を先に見せる。2026-12-19 検証）。#next で開いて始まる
   return (
-    <section className={`${ui.card} space-y-2`}>
-      <p className="text-sm font-bold">このレシピから次にやること</p>
+    <Accordion id="next" title={`このレシピから次にやること（${steps.length}件）`} summary={steps.map((s) => STEP_NAMES[s.key] ?? s.key).join("・")}>
       <ul className="space-y-2.5">
         {steps.map((s) => (
           <li key={s.key} className="space-y-1 text-sm">
@@ -73,6 +73,8 @@ export function RecipeNext({ recipe, byId, money }: { recipe: Recipe; byId: Map<
           </li>
         ))}
       </ul>
-    </section>
+    </Accordion>
   );
 }
+
+const STEP_NAMES: Record<string, string> = { link: "材料の登録", price: "仕入れ値", allergen: "アレルゲン", pack: "包装", sell: "売価", steps: "作り方" };

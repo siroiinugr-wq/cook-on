@@ -3,7 +3,7 @@ import { useOrgCtx } from "../../contexts/OrgContext";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { MEXT_CREDIT } from "@shared/mext";
-import { LABEL_NUTRIENT_NAMES, LABEL_NUTRIENTS, nutrientText, nutritionLeaves, recipeNutrition, subRecipes } from "@shared/nutrition";
+import { LABEL_NUTRIENT_NAMES, LABEL_NUTRIENTS, nutrientText, nutritionGapText, nutritionLeaves, recipeNutrition, subRecipes } from "@shared/nutrition";
 import type { Ingredient, Recipe } from "@shared/types";
 import { useNutritionOf } from "../../hooks/useRecipeNutrition";
 import { useCol } from "../../hooks/useData";
@@ -42,12 +42,18 @@ export function NutritionCard({ recipe, byId, canEdit }: { recipe: Recipe; byId:
           {LABEL_NUTRIENTS.map((k) => (
             <tr key={k} className="border-t border-line">
               <td className="py-1">{LABEL_NUTRIENT_NAMES[k]}</td>
-              {cols.map(([h, v]) => <td key={h} className="py-1 text-right tabular-nums">{nutrientText(k, v[k])}</td>)}
+              {/* どれかの材料で値が分からない項目は「—」（0として足した少ない値を見せない） */}
+              {cols.map(([h, v]) => <td key={h} className="py-1 text-right tabular-nums">{n.unknownKeys.includes(k) ? <span className="text-warn-strong">—</span> : nutrientText(k, v[k])}</td>)}
             </tr>
           ))}
         </tbody>
       </table>
-      {n.missing.length > 0 && <p className="text-xs text-warn-strong">成分が分からず0として数えた材料：{n.missing.join("、")}。{n.missingIngs.some((m) => m.recipeId) && "（自家製の材料は、中身に成分の分からない材料があります）"}{tidy}</p>}
+      {n.missing.length > 0 && (
+        <p className="text-xs text-warn-strong">
+          成分がそろっていない材料：{n.missing.map((name) => { const m = n.missingIngs.find((x) => x.item === name || x.name === name); return m ? `${name}（${m.recipeId ? "自家製・" : ""}${nutritionGapText(m)}）` : `${name}（材料に未登録）`; }).join("、")}。
+          {n.unknownKeys.length > 0 && `「—」の項目は計算できません。`}{tidy}
+        </p>
+      )}
       {n.missing.length > 0 && <NutritionFill targets={leaves} />}
       {n.aiNames.length > 0 && <p className="text-xs text-muted">AI推定：{n.aiNames.join("・")}の成分は、AIがネットで調べた値です（材料の編集で確かめ・直せます）。</p>}
       <p className="text-xs text-muted">材料の成分表から計算した推定値です（焼いて減る水分は見ていません）。{n.missing.length ? "全部の材料の成分がそろうと、ラベルに「栄養成分表示」として入れられます。" : "ラベルを作る画面で「栄養成分表示」としてラベルに入れられます。"}</p>

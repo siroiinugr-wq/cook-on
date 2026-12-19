@@ -4,6 +4,7 @@ import { Link, useLocation } from "react-router-dom";
 import { calcCost, yen, type MissingReason } from "@shared/cost";
 import type { Ingredient, RecipeItem } from "@shared/types";
 import { formatQty } from "@shared/units";
+import { ingredientNutritionGap, nutritionGapText, type NutritionOf } from "@shared/nutrition";
 import { useOrgCtx } from "../../contexts/OrgContext";
 
 export const MISSING_TEXT: Record<MissingReason, string> = {
@@ -12,7 +13,11 @@ export const MISSING_TEXT: Record<MissingReason, string> = {
   noGrams: "gに換算できない（1個の重さが未入力）",
 };
 
-export function ItemsTable({ items, byId, factor }: { items: RecipeItem[]; byId: Map<string, Ingredient>; factor: number }) {
+/**
+ * nutOf を渡すと、行ごとに「栄養 4項目未入力」「アレルゲン未確認」などの足りないものを出す（ラベルに必要なもの）。
+ * 押すと材料の編集（自家製の材料は中身のレシピ）を開き、保存・閉じたらこのレシピに戻る。canEdit でない人には押せる印にしない
+ */
+export function ItemsTable({ items, byId, factor, nutOf, canEdit = false }: { items: RecipeItem[]; byId: Map<string, Ingredient>; factor: number; nutOf?: NutritionOf; canEdit?: boolean }) {
   const c = calcCost(items, byId, factor);
   // スタッフには原価の列を出さない（材料の写しに値段が無いので、出しても「—」になる）
   const { seeMoney } = useOrgCtx();
@@ -36,6 +41,7 @@ export function ItemsTable({ items, byId, factor }: { items: RecipeItem[]; byId:
                   {it.note && <span className="block text-xs text-muted">{it.note}</span>}
                   {l.missing && (seeMoney ? <Link to={it.ingredientId ? open(it.ingredientId) : "/tidy#link"} className="block text-xs text-warn-strong underline">{MISSING_TEXT[l.missing]}</Link>
                     : l.missing !== "noPrice" && <span className="block text-xs text-warn-strong">{MISSING_TEXT[l.missing]}</span>)}
+                  {nutOf && it.unit !== "適量" && <RowChecks ing={it.ingredientId ? byId.get(it.ingredientId) : undefined} nutOf={nutOf} canEdit={canEdit} open={open} noGrams={l.missing === "noGrams"} />}
                 </td>
                 <td className="whitespace-nowrap px-2 py-2 text-right">
                   {it.unit === "適量" ? "適量" : `${formatQty(qty)}${it.unit}`}
@@ -51,5 +57,24 @@ export function ItemsTable({ items, byId, factor }: { items: RecipeItem[]; byId:
         </tfoot>
       </table>
     </div>
+  );
+}
+
+/** 行の足りないもの（ラベルに要るもの）。重さが分からないのは上の原価の理由と同じなので出さない */
+function RowChecks({ ing, nutOf, canEdit, open, noGrams }: { ing?: Ingredient; nutOf: NutritionOf; canEdit: boolean; open: (id: string) => string; noGrams: boolean }) {
+  if (!ing) return null;
+  const gap = noGrams ? null : ingredientNutritionGap(ing, nutOf);
+  const allergen = !ing.madeFrom && ing.allergensConfirmed !== true;
+  if (!gap && !allergen) return null;
+  // 自家製の材料は中身のレシピで直す（中身の行にも同じ印が出る）
+  const to = ing.madeFrom ? `/recipes/${ing.madeFrom}` : canEdit ? open(ing.id) : null;
+  const chip = (text: string) => to
+    ? <Link key={text} to={to} className="rounded-full bg-warn-soft px-1.5 py-0.5 text-[11px] text-warn-strong underline">{text}</Link>
+    : <span key={text} className="rounded-full bg-warn-soft px-1.5 py-0.5 text-[11px] text-warn-strong">{text}</span>;
+  return (
+    <span className="mt-0.5 flex flex-wrap gap-1">
+      {gap && chip(ing.madeFrom ? `自家製・${nutritionGapText(gap)}` : nutritionGapText(gap))}
+      {allergen && chip("アレルゲン未確認")}
+    </span>
   );
 }

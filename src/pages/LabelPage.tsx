@@ -19,7 +19,7 @@ import { FitNotice } from "../components/label/FitNotice";
 import { useConfirm } from "../components/common/ConfirmDialog";
 import { fitLabel } from "../lib/labelImage";
 import { AdditiveBox } from "../components/label/AdditiveBox";
-import { nutritionLabelText, nutritionLeaves, recipeNutrition, subRecipes } from "@shared/nutrition";
+import { nutritionGapText, nutritionLabelText, nutritionLeaves, recipeNutrition, subRecipes } from "@shared/nutrition";
 import { NutritionFill } from "../components/recipe/NutritionFill";
 import { useNutritionOf } from "../hooks/useRecipeNutrition";
 import { NumInput } from "../components/common/NumInput";
@@ -174,11 +174,11 @@ export function LabelPage() {
               <p className="flex flex-wrap gap-x-2 gap-y-1">
                 {nut.missingIngs.map((m) => m.recipeId
                   // 自家製の材料：中身のレシピのラベル画面で、足りない材料が分かる
-                  ? <Link key={m.id} to={`/recipes/${m.recipeId}/label`} className="underline">{m.name}（自家製・中身を見る）</Link>
+                  ? <Link key={m.id} to={`/recipes/${m.recipeId}/label`} className="underline">{m.name}（自家製・{nutritionGapText(m)}・中身を見る）</Link>
                   : canEdit
-                    ? <Link key={m.id} to={`/ingredients?open=${m.id}&from=/recipes/${recipe!.id}/label`} className="underline">{m.name}</Link>
-                    : <span key={m.id}>{m.name}</span>)}
-                {nut.missing.filter((n) => !nut.missingIngs.some((m) => m.name === n)).map((n) => <span key={n}>{n}（材料に未登録）</span>)}
+                    ? <Link key={m.id} to={`/ingredients?open=${m.id}&from=/recipes/${recipe!.id}/label`} className="underline">{m.name}（{nutritionGapText(m)}）</Link>
+                    : <span key={m.id}>{m.name}（{nutritionGapText(m)}）</span>)}
+                {nut.missing.filter((n) => !nut.missingIngs.some((m) => m.name === n || m.item === n)).map((n) => <span key={n}>{n}（材料に未登録）</span>)}
               </p>
               {seeMoney && <p><Link to="/tidy#link" className="underline">データの整理で、成分表（共有の材料）にまとめて結ぶ</Link></p>}
               <NutritionFill targets={leaves} />

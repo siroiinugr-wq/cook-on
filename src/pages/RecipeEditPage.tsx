@@ -260,6 +260,8 @@ function RecipeEditor() {
       <section className="space-y-2">
         <h2 className="font-bold">材料（1ロット分）</h2>
         <ItemsEditor rows={rows} set={setRows} own={ings.list} orgId={orgId} uid={uid} credits={org.credits}
+          // このレシピから作る材料（自分自身）は、選ぶ候補に出さない（選んでも結べず、手戻りになるため）
+          exclude={new Set(ings.list.filter((i) => i.id === forIng?.id || (!!id && i.madeFrom === id)).map((i) => i.id))}
           onOpenIngredient={(iid) => (ings.byId.has(iid) ? setOpenIng(iid) : setPendingIng(iid))} onMakeRecipe={makeRecipeFor} />
       </section>
       {seeMoney && <section className="space-y-2">

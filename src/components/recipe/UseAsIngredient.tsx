@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { madeFromCandidates, madeFromPatch } from "@shared/madeFrom";
 import { yen } from "@shared/cost";
+import { missingNutrients } from "@shared/nutrition";
 import type { Ingredient, Recipe } from "@shared/types";
 import { createIngredient } from "../../lib/ingredientLink";
 import { saveDoc } from "../../lib/store";
@@ -33,6 +34,9 @@ export function UseAsIngredient({ orgId, uid, recipe, ings, canEdit }: {
           {seeMoney && <>：{i.purchasePrice === null ? "値段はまだ出ません（中身に値段か重さの無い材料があります）" : `${i.purchaseQty.toLocaleString("ja-JP")}gで${yen(i.purchasePrice)}`}</>}
           {n?.kcal !== undefined && <span className="text-muted">・100gあたり {n.kcal}kcal</span>}
         </p>
+        {((!!n && missingNutrients(n).length > 0) || (i.nutritionMissing ?? 0) > 0) && (
+          <p className="text-xs text-warn-strong">栄養成分：中身に成分のそろっていない材料があるので、この材料を使うレシピのラベルには栄養成分表示が入りません（上の分量の表の印から直せます）。</p>
+        )}
         <p className="text-xs text-muted">このレシピを直すと、材料の{seeMoney ? "値段・" : ""}アレルゲン・成分も自動で入れ直します。</p>
       </section>
     );

@@ -8,6 +8,7 @@ import type { GlobalIngredient, Ingredient, NutritionWeb, Recipe } from "@shared
 import { madeFromCandidates, madeFromPartial, madeFromPatch, usesIngredient } from "@shared/madeFrom";
 import { NUTRIENT_LABELS } from "@shared/mext";
 import { NUTRITION_KEYS } from "@shared/ugc";
+import { LABEL_NUTRIENT_NAMES, missingNutrients, nutritionComplete } from "@shared/nutrition";
 import { UNITS, type Unit } from "@shared/units";
 import { useCol, useDoc } from "../../hooks/useData";
 import { NutritionFill } from "../recipe/NutritionFill";
@@ -58,7 +59,7 @@ export function IngredientSheet({ orgId, uid, ing, usedIn, usedBy = [], recipes 
   const [nutText, setNutText] = useState<Record<string, string>>(() => (ing && !ing.madeFrom ? Object.fromEntries(Object.entries(ing.nutrition ?? {}).map(([k, v]) => [k, String(v)])) : {}));
   // 結んだ共有の材料に成分があるか（無ければ、AIがネットで調べるボタンを出す）
   const g = useDoc<GlobalIngredient>(d.globalRef ? `globalIngredients/${d.globalRef}` : null);
-  const globalHasNutrition = typeof g.data?.nutrition?.kcal === "number";
+  const globalHasNutrition = nutritionComplete(g.data?.nutrition);
   const num = (v: string) => (v.trim() === "" ? null : Number(numText(v)));
   // 値段の欄は「入れた形」（税込なら税込）で出し、保存する purchasePrice は税抜に直す
   const tax = d.priceTax ?? 0;
@@ -73,9 +74,11 @@ export function IngredientSheet({ orgId, uid, ing, usedIn, usedBy = [], recipes 
   const made = madeRecipe && ingById ? madeFromPatch(madeRecipe.items, ingById) : null;
   const shownD = made ? { ...d, ...made } : d;
   const perG = unitCostPerGram(shownD);
+  // アレルゲンを確かめたか。値段や成分だけ直して保存したときは、未確認のまま残す（以前は保存するといつも「確認済み」になった。2026-12-19）
+  const [allergenOk, setAllergenOk] = useState(ing?.allergensConfirmed === true);
   // 開いたときと比べて直していれば、下に保存ボタンを出し、閉じる・移る前に確かめる
-  const [init] = useState(() => ({ d, nutText }));
-  const dirty = !sameValue({ d, nutText }, init);
+  const [init] = useState(() => ({ d, nutText, allergenOk }));
+  const dirty = !sameValue({ d, nutText, allergenOk }, init);
   const pass = useUnsaved(dirty);
   const toggle = (a: AllergenId) => set({ allergens: d.allergens.includes(a) ? d.allergens.filter((x) => x !== a) : [...d.allergens, a] });
 
@@ -86,7 +89,7 @@ export function IngredientSheet({ orgId, uid, ing, usedIn, usedBy = [], recipes 
       const { missing: _m, ...madeData } = made ?? { missing: 0 };
       const data = {
         name: d.name.trim(), purchasePrice: d.purchasePrice, priceTax: d.priceTax ?? 0, purchaseQty: d.purchaseQty || 1, purchaseUnit: d.purchaseUnit,
-        gramsPerPiece: d.gramsPerPiece ?? null, gramsPerMl: d.gramsPerMl ?? null, allergens: d.allergens, allergensConfirmed: true,
+        gramsPerPiece: d.gramsPerPiece ?? null, gramsPerMl: d.gramsPerMl ?? null, allergens: d.allergens, allergensConfirmed: allergenOk,
         aliases: (d.aliases ?? []).filter((a) => a.trim() && a.trim() !== d.name.trim()).slice(0, 20),
         labelName: d.labelName?.trim() ?? "", isAdditive: !!d.isAdditive, supplier: d.supplier?.trim() ?? "", globalRef: d.globalRef ?? null,
         photoPath: d.photoPath ?? null, priceSource: d.purchasePrice === null ? null : d.priceSource ?? null,
@@ -179,7 +182,7 @@ export function IngredientSheet({ orgId, uid, ing, usedIn, usedBy = [], recipes 
         {!made && <>
         {ing && seeMoney && <WebOfferList ing={{ ...ing, ...d, id: ing.id }} onUse={(o) => { const p = offerPatch(o); setPriceText(String(o.price)); set(p); }} />}
         <NutritionInput text={nutText} set={setNutText} hasGlobal={globalHasNutrition} ai={d.nutritionSource === "ai" && d.nutritionWeb && sameNutrition(nutritionOut(nutText), d.nutritionWeb.values) ? d.nutritionWeb : null}
-          search={ing && !globalHasNutrition && !nutritionOut(nutText) ? (
+          search={ing && !globalHasNutrition && !nutritionComplete(nutritionOut(nutText)) ? (
             <NutritionFill targets={[{ id: ing.id, name: d.name || ing.name }]} label="AIがネットで調べて入れる"
               onDone={(xs) => {
                 const x = xs.find((y) => y.id === ing.id);
@@ -197,13 +200,14 @@ export function IngredientSheet({ orgId, uid, ing, usedIn, usedBy = [], recipes 
         </div>
         </>}
         {!made && <div className="space-y-1">
-          <p className={ui.label}>アレルゲン（含むものを押す）{ing && ing.allergensConfirmed !== true && <span className="ml-1 text-warn-strong">まだ確かめていません。保存すると「確認済み」になります</span>}</p>
+          <p className={ui.label}>アレルゲン（含むものを押す）</p>
           <div className="flex flex-wrap gap-1.5">
             {ALLERGENS.map((a) => (
               <button key={a.id} type="button" onClick={() => toggle(a.id)}
                 className={`rounded-full border px-2.5 py-1 text-xs ${d.allergens.includes(a.id) ? "border-clay bg-clay-soft font-bold text-clay-strong" : a.required ? "border-line-strong" : "border-line text-muted"}`}>{a.name}</button>
             ))}
           </div>
+          <AllergenConfirm ok={allergenOk} none={!d.allergens.length} set={setAllergenOk} />
         </div>}
         <div className="space-y-1">
           <p className={ui.label}>別名（レシピでの呼び方。取り込みのとき、この名前もこの材料に結びつきます）</p>
@@ -375,13 +379,29 @@ function WebPriceRecord({ w, ing }: { w: RefWeb; ing: Omit<Ingredient, "id"> }) 
 }
 
 
-/** 手で入れた100gあたりの成分を保存の形に（どれも空なら null＝共有の材料の値を使う）。熱量が無ければ使えないので null */
+/**
+ * 手で入れた100gあたりの成分を保存の形に（どれも空なら null＝共有の材料の値を使う）。
+ * 一部だけでも入れた値は消さずに残す（下書き）。空の欄は「分からない」で、0 とは別（ラベルには5つそろうまで出ない）
+ */
 function nutritionOut(t: Record<string, string>): Record<string, number> | null {
   const out = Object.fromEntries(NUTRITION_KEYS.flatMap((k) => {
     const v = t[k]?.trim();
     return v && Number.isFinite(Number(v)) && Number(v) >= 0 ? [[k, Number(v)]] : [];
   }));
-  return typeof out.kcal === "number" ? out : null;
+  return Object.keys(out).length ? out : null;
+}
+
+/** アレルゲンを確かめた印。押すまで「未確認」のまま（値段・成分だけ直して保存しても確認済みにしない） */
+function AllergenConfirm({ ok, none, set }: { ok: boolean; none: boolean; set: (v: boolean) => void }) {
+  return (
+    <label className={`flex items-start gap-2 rounded-xl border p-2 text-sm ${ok ? "border-line" : "border-warn bg-warn-soft"}`}>
+      <input type="checkbox" className="mt-0.5 h-4 w-4 accent-clay" checked={ok} onChange={(e) => set(e.target.checked)} />
+      <span>
+        {none ? "アレルゲンを含まないことを確かめた" : "選んだアレルゲンで合っていることを確かめた"}
+        <span className="block text-xs text-muted">{ok ? "確認済みとして保存します。" : "まだ確かめていません。チェックするまで、この材料を使うレシピのラベルは印刷できません。"}</span>
+      </span>
+    </label>
+  );
 }
 
 /** 100gあたりの成分。成分表に無い材料（チョコレートなどの既製品）は袋の裏の栄養成分表示を写す */
@@ -397,9 +417,10 @@ function NutritionInput({ text, set, hasGlobal, ai, search }: {
   search: ReactNode;
 }) {
   const filled = NUTRITION_KEYS.some((k) => text[k]?.trim());
+  const lack = missingNutrients(nutritionOut(text));
   const units: Record<string, string> = { kcal: "kcal", protein: "g", fat: "g", carbohydrate: "g", salt: "g" };
   return (
-    <Accordion title="栄養成分（100gあたり）" summary={ai ? `AI推定：熱量 ${text.kcal || "—"}kcal（ネットで調べた値）` : filled ? `手で入れた値：熱量 ${text.kcal || "—"}kcal` : hasGlobal ? "成分表の値を使っています。袋の値で上書きできます" : "成分が分かりません。袋の裏の値を入れるか、AIがネットで調べるとラベルに使えます"} defaultOpen={!filled && !hasGlobal}>
+    <Accordion title="栄養成分（100gあたり）" summary={ai ? `AI推定：熱量 ${text.kcal || "—"}kcal（ネットで調べた値）` : filled ? `手で入れた値：熱量 ${text.kcal || "—"}kcal${lack.length ? `・${lack.length}項目が空` : ""}` : hasGlobal ? "成分表の値を使っています。袋の値で上書きできます" : "成分が分かりません。袋の裏の値を入れるか、AIがネットで調べるとラベルに使えます"} defaultOpen={(!filled && !hasGlobal) || (filled && lack.length > 0)}>
       <div className="space-y-2">
         {ai && (
           <div className="space-y-1 rounded-xl border border-line p-2 text-xs">
@@ -410,14 +431,14 @@ function NutritionInput({ text, set, hasGlobal, ai, search }: {
           </div>
         )}
         {search}
-        <p className="text-xs text-muted">袋の裏の「栄養成分表示」を写します。1枚・1袋あたりで書いてあるときは、100gあたりに直して入れてください（例：1枚12gで60kcal → 500kcal）。熱量は必ず入れてください。空にすると成分表の値に戻ります。</p>
+        <p className="text-xs text-muted">袋の裏の「栄養成分表示」を写します。1枚・1袋あたりで書いてあるときは、100gあたりに直して入れてください（例：1枚12gで60kcal → 500kcal）。0のものは「0」と入れてください（空の欄は「分からない」で、0とは別です）。全部空にすると成分表の値に戻ります。</p>
         <div className="grid grid-cols-3 gap-2">
           {NUTRITION_KEYS.map((k) => (
             <label key={k} className="space-y-1"><span className={ui.label}>{NUTRIENT_LABELS[k]}（{units[k]}）</span>
               <input className={ui.input} inputMode="decimal" value={text[k] ?? ""} onChange={(e) => set({ ...text, [k]: numText(e.target.value) })} /></label>
           ))}
         </div>
-        {filled && !text.kcal?.trim() && <p className="text-xs text-warn-strong">熱量が空だと使えません。</p>}
+        {filled && lack.length > 0 && <p className="text-xs text-warn-strong">{lack.map((k) => LABEL_NUTRIENT_NAMES[k]).join("・")}が空です。下書きとして保存できますが、5つそろうまでラベルの栄養成分表示には使えません。</p>}
       </div>
     </Accordion>
   );

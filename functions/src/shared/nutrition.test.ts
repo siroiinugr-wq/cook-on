@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cleanWebNutrition, nutritionLabelText, nutritionLeaves, recipeNutrition, subRecipes } from "./nutrition";
+import { cleanWebNutrition, ingredientNutritionGap, missingNutrients, nutritionGapText, nutritionLabelText, nutritionLeaves, recipeNutrition, subRecipes } from "./nutrition";
+import { madeFromNutrition } from "./madeFrom";
 import type { Ingredient, RecipeItem } from "./types";
 
 const ing = (id: string, n?: Record<string, number>) => ({ id, name: id, nutrition: n } as unknown as Ingredient);
@@ -50,7 +51,7 @@ describe("自家製の材料（カスタードなど）の成分", () => {
     const part = { ...custard, nutritionMissing: 1 } as Ingredient;
     const r = recipeNutrition([item("カスタード", 200)], new Map([["カスタード", part]]), nutOf, { pieces: 2 });
     expect(r.perPiece?.kcal).toBeCloseTo(100);
-    expect(r.missingIngs).toEqual([{ id: "カスタード", name: "カスタード", recipeId: "r_custard" }]);
+    expect(r.missingIngs).toEqual([{ id: "カスタード", name: "カスタード", recipeId: "r_custard", item: "カスタード", reason: "inner" }]);
     expect(nutritionLabelText(r)).toBeNull();
   });
 
@@ -85,5 +86,93 @@ describe("cleanWebNutrition", () => {
     expect(cleanWebNutrition({ kcal: 558, protein: 6.9, fat: 34.1, carbohydrate: 55.8 })).toBeNull();
     expect(cleanWebNutrition({ kcal: 50, protein: 6.9, fat: 34.1, carbohydrate: 55.8, salt: 0.2 })).toBeNull();
     expect(cleanWebNutrition({ kcal: 1200, protein: 0, fat: 100, carbohydrate: 0, salt: 0 })).toBeNull();
+  });
+});
+
+describe("一部だけ入れた成分（2026-12-19：熱量だけで0gのラベルが出た）", () => {
+  const full = { kcal: 350, protein: 10, fat: 2, carbohydrate: 73, salt: 0 };
+  const nutOf = (i: Ingredient) => i.nutrition;
+  const one = (n?: Record<string, number>) => new Map([["粉", ing("粉", n)]]);
+
+  it("空・熱量だけ・1項目欠け・明示した0", () => {
+    expect(missingNutrients(undefined)).toHaveLength(5);
+    expect(missingNutrients({ kcal: 350 })).toEqual(["protein", "fat", "carbohydrate", "salt"]);
+    expect(missingNutrients({ ...full, salt: undefined as unknown as number })).toEqual(["salt"]);
+    expect(missingNutrients({ ...full, fat: -1 })).toEqual(["fat"]);
+    expect(missingNutrients({ ...full, fat: Number.NaN })).toEqual(["fat"]);
+    expect(missingNutrients({ kcal: 0, protein: 0, fat: 0, carbohydrate: 0, salt: 0 })).toEqual([]);
+  });
+
+  it("全部空：計算できない", () => {
+    const r = recipeNutrition([item("粉", 100)], one({}), nutOf, { pieces: 1 });
+    expect(r.perPiece).toBeNull();
+    expect(r.missingIngs[0]).toMatchObject({ id: "粉", reason: "none" });
+    expect(nutritionLabelText(r)).toBeNull();
+  });
+
+  it("熱量だけ：熱量は目安に出すが、ほかの4つは「分からない」でラベルに出さない", () => {
+    const r = recipeNutrition([item("粉", 100)], one({ kcal: 350 }), nutOf, { pieces: 1 });
+    expect(r.perPiece?.kcal).toBeCloseTo(350);
+    expect(r.unknownKeys).toEqual(["protein", "fat", "carbohydrate", "salt"]);
+    expect(r.missingIngs[0]).toMatchObject({ id: "粉", reason: "part", lack: ["protein", "fat", "carbohydrate", "salt"] });
+    expect(nutritionLabelText(r)).toBeNull();
+    expect(nutritionGapText(r.missingIngs[0])).toBe("栄養 4項目未入力");
+  });
+
+  it("1項目だけ欠け：その項目の名前を出す", () => {
+    const r = recipeNutrition([item("粉", 100)], one({ kcal: 350, protein: 10, fat: 2, carbohydrate: 73 }), nutOf, { pieces: 1 });
+    expect(r.unknownKeys).toEqual(["salt"]);
+    expect(nutritionLabelText(r)).toBeNull();
+    expect(nutritionGapText(r.missingIngs[0])).toBe("食塩相当量 未入力");
+  });
+
+  it("明示した0はそろっている", () => {
+    const r = recipeNutrition([item("粉", 100)], one(full), nutOf, { pieces: 1 });
+    expect(r.missing).toEqual([]);
+    expect(nutritionLabelText(r, "piece")).toContain("食塩相当量 0g");
+  });
+
+  it("そろった材料とそろっていない材料の混合：同じ材料は1回だけ数える", () => {
+    const byId = new Map([["粉", ing("粉", full)], ["クリーム", ing("クリーム", { kcal: 400 })]]);
+    const r = recipeNutrition([item("粉", 100), item("クリーム", 50), item("クリーム", 20)], byId, nutOf, { pieces: 1 });
+    expect(r.missing).toEqual(["クリーム"]);
+    expect(r.missingIngs).toHaveLength(1);
+    expect(r.perPiece?.kcal).toBeCloseTo(350 + 280);
+    expect(r.unknownKeys).toContain("protein");
+    expect(nutritionLabelText(r)).toBeNull();
+  });
+
+  it("重さが分からない行は weight", () => {
+    const byId = new Map([["卵", { ...ing("卵", full), purchaseUnit: "個" } as Ingredient]]);
+    const r = recipeNutrition([{ name: "卵", qty: 2, unit: "個", ingredientId: "卵" } as RecipeItem], byId, nutOf, { pieces: 1 });
+    expect(r.missingIngs[0]).toMatchObject({ reason: "weight" });
+    expect(nutritionGapText(r.missingIngs[0])).toBe("重さ不明");
+  });
+
+  it("仕込み2段：中の粉が熱量だけなら、生地も外側のレシピもラベルに出ない", () => {
+    const flour = ing("粉", { kcal: 350 });
+    // サーバーが自家製の材料に入れる値（madeFromNutrition）を、同じ計算で作る
+    const inner = madeFromNutrition([item("粉", 100)], new Map([["粉", flour]]), nutOf);
+    expect(inner.missing).toBe(1);
+    const dough = { id: "生地", name: "生地", madeFrom: "r_dough", nutrition: inner.nutrition, nutritionMissing: inner.missing } as unknown as Ingredient;
+    const mid = madeFromNutrition([item("生地", 200)], new Map([["生地", dough]]), nutOf);
+    expect(mid.missing).toBe(1);
+    const cream = { id: "クリーム", name: "クリーム", madeFrom: "r_cream", nutrition: mid.nutrition, nutritionMissing: mid.missing } as unknown as Ingredient;
+    const r = recipeNutrition([item("クリーム", 50)], new Map([["クリーム", cream]]), nutOf, { pieces: 1 });
+    expect(nutritionLabelText(r)).toBeNull();
+    expect(ingredientNutritionGap(cream, nutOf)).not.toBeNull();
+    // 中の粉に5つそろえると、外側まで出る
+    const fixed = madeFromNutrition([item("粉", 100)], new Map([["粉", ing("粉", full)]]), nutOf);
+    const dough2 = { ...dough, nutrition: fixed.nutrition, nutritionMissing: fixed.missing } as Ingredient;
+    const mid2 = madeFromNutrition([item("生地", 200)], new Map([["生地", dough2]]), nutOf);
+    const cream2 = { ...cream, nutrition: mid2.nutrition, nutritionMissing: mid2.missing } as Ingredient;
+    const r2 = recipeNutrition([item("クリーム", 50)], new Map([["クリーム", cream2]]), nutOf, { pieces: 1 });
+    expect(r2.perPiece?.kcal).toBeCloseTo(175);
+    expect(nutritionLabelText(r2)).not.toBeNull();
+  });
+
+  it("nutritionLeaves：熱量だけの材料もAIで調べる相手に入る", () => {
+    const byId = new Map([["粉", ing("粉", { kcal: 350 })], ["砂糖", ing("砂糖", full)]]);
+    expect(nutritionLeaves([item("粉", 1), item("砂糖", 1)], byId, new Map(), nutOf).map((x) => x.id)).toEqual(["粉"]);
   });
 });
