@@ -2,7 +2,7 @@
 // 詰め合わせ（ギフト箱の外に貼るラベル）は1枚のラベルに品目ごとの原材料を【名前】で並べる（食品表示基準の詰め合わせの書き方）。
 // レシピの無い品目（コーヒー豆など）は名前・原材料・内容量を手で入れる。よく使う詰め合わせは labelSets に保存して呼び出す。
 // レシピは打って探して足す（LabelItemPicker）。レシピの無い品目は labelItems に保存して次から探せる。よく使う詰め合わせは一覧で探す（2026-11-05）。
-// それぞれの商品の名称・期限・内容量などは、1枚ずつのラベル画面で「レシピに覚える」を押した内容を使う
+// それぞれの商品の名称・期限・内容量などは、1枚ずつのラベル画面で「この商品に保存」を押した内容を使う
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { assortContent, assortName, assortText, chilledExpiryHint, DEFAULT_STORAGE, labelMissing, STORAGE_PRESETS, storageKind, storageWeaker, strictestStorage, LABEL_PAPERS, paperOf, type LabelInfo } from "@shared/label";
@@ -222,7 +222,7 @@ export function LabelsPage() {
         </div>
         <p className="text-xs text-muted">
           {mode === "each"
-            ? "いくつもの商品のラベルを1回で刷ります。名称・期限・内容量などは、それぞれのラベル画面で「レシピに覚える」を押した内容を使います。"
+            ? "いくつもの商品のラベルを1回で刷ります。名称・期限・内容量などは、それぞれのラベル画面で「この商品に保存」を押した内容を使います。"
             : "ギフト箱などの外に貼る1枚のラベルです。品目ごとの原材料を【品目名】で並べ、内容量も品目ごとに書きます（詰め合わせの書き方）。期限は一番短い品目に合わせています。"}
         </p>
 

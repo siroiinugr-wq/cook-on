@@ -1,7 +1,7 @@
 // Firestore ルールのテスト（エミュレーターで実行：npm run test:rules。Java が必要）
 // 一番大事な「他の店舗のデータは見えない・クレジットやレシピは画面から書き換えられない」を確かめる
 import { readFileSync } from "node:fs";
-import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { deleteDoc, doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
 
@@ -202,5 +202,39 @@ describe("未入力のお知らせの解除", () => {
     await assertFails(setDoc(doc(as("u4", { orgA: "viewer" }), "organizations/orgA/noticeDismiss/r1"), d));
     await assertFails(setDoc(doc(as("u2", { orgB: "owner" }), "organizations/orgA/noticeDismiss/r1"), d));
     await assertFails(setDoc(doc(as("u3", { orgA: "editor" }), "organizations/orgA/noticeDismiss/r1"), { ...d, name: "x" }));
+  });
+});
+
+// 2026-12-19 GPT 検証：栄養の1項目を消して保存しても旧値が残った。saveDoc の replace（mergeFields）で直したことを本物の Firestore で確かめる
+describe("マップの項目を消して保存する（saveDoc の replace）", () => {
+  const P = "organizations/orgA/ingredients/i1";
+  const full = { kcal: 360, protein: 6, fat: 0, carbs: 84, salt: 1.2 };
+  const { salt: _s, ...noSalt } = full;
+  const nut = async () => {
+    let d: Record<string, unknown> | undefined;
+    await env.withSecurityRulesDisabled(async (c) => { d = (await getDoc(doc(c.firestore(), P))).data(); });
+    return d as { nutrition: Record<string, number>; purchasePrice: number; name: string };
+  };
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => setDoc(doc(c.firestore(), P), { ...ingredient, nutrition: full }));
+  });
+  it("merge だけだと消したキーが残る（不具合の再現）", async () => {
+    await assertSucceeds(setDoc(doc(as("u1", { orgA: "admin" }), P), { nutrition: noSalt }, { merge: true }));
+    expect((await nut()).nutrition.salt).toBe(1.2);
+  });
+  it("mergeFields なら渡した項目だけ丸ごと置き換わり、ほかの項目は残る", async () => {
+    const body = { name: "米粉", nutrition: noSalt };
+    await assertSucceeds(setDoc(doc(as("u1", { orgA: "admin" }), P), body, { mergeFields: Object.keys(body) }));
+    const d = await nut();
+    expect(d.nutrition).toEqual(noSalt);
+    expect(d.purchasePrice).toBe(300);
+    expect(d.name).toBe("米粉");
+  });
+  it("0→空と別の項目を0に、を同時に保存できる。編集のみのスタッフ（値段なし）も書ける", async () => {
+    const next = { kcal: 360, fat: 0, carbs: 84, salt: 0 };
+    await assertSucceeds(setDoc(doc(as("u3", { orgA: "editor" }), P), { nutrition: next }, { mergeFields: ["nutrition"] }));
+    const d = await nut();
+    expect(d.nutrition).toEqual(next);
+    expect(d.purchasePrice).toBe(300);
   });
 });

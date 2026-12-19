@@ -60,16 +60,22 @@ export function listenCol<T>(path: string, cb: (list: WithId<T>[]) => void, opts
 /**
  * 画面から直接書ける場所（ルールで許したところ）だけに使う：材料・店舗の設定・ブランド・票。
  * stamp：updatedAt を付けるか。ブランドと票はルールで項目を限っているので false にする
+ * replace：渡した項目だけを丸ごと置き換える（ほかの項目は残す）。
+ *   ふつうの merge は「中の入れ物（nutrition などのマップ）」も1つずつ足すので、画面で消したキーが古い値のまま残る
+ *   （2026-12-19 GPT 検証：栄養の食塩だけ消しても 1.2 が残った）。画面が中身を全部持っているマップを書くときは replace にする
  */
-export async function saveDoc(path: string, data: Record<string, unknown>, o: { merge?: boolean; stamp?: boolean } = {}): Promise<void> {
+export async function saveDoc(path: string, data: Record<string, unknown>, o: { merge?: boolean; stamp?: boolean; replace?: boolean } = {}): Promise<void> {
   const merge = o.merge !== false;
+  const replace = merge && o.replace === true;
   const stamp = o.stamp !== false;
   if (staffMode && INGREDIENT_DOC.test(path)) data = staffSafe(data, !merge);
   // 材料を新しく作るときは作った日時も残す（一覧の「新着順」）
   const born = !merge && INGREDIENT_DOC.test(path) && !("createdAt" in data);
-  if (isDemo || !db) return demoSet(path, born ? { ...data, createdAt: new Date().toISOString() } : data, merge, stamp);
+  if (isDemo || !db) return demoSet(path, born ? { ...data, createdAt: new Date().toISOString() } : data, merge, stamp, replace);
   if (born) data = { ...data, createdAt: serverTimestamp() };
-  await setDoc(doc(db, path), stamp ? { ...data, updatedAt: serverTimestamp() } : data, { merge });
+  const body = stamp ? { ...data, updatedAt: serverTimestamp() } : data;
+  // mergeFields に一番上の項目名を並べると、その項目は中まで丸ごと置き換わり、並べていない項目はそのまま残る
+  await setDoc(doc(db, path), body, replace ? { mergeFields: Object.keys(body) } : { merge });
 }
 
 // ── スタッフ（値段を見られない人）の書き込み ──
