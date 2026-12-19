@@ -19,7 +19,8 @@ import { Icon } from "../components/common/Icon";
 import { ui } from "../components/common/ui";
 import { useConfirm } from "../components/common/ConfirmDialog";
 import { LabelSheet, PaperPicker, PrintGrid, sheetSlots, usePrintAdjust, usePrinting } from "../components/label/LabelSheet";
-import { nutritionLabelText, recipeNutrition } from "@shared/nutrition";
+import { nutritionLabelText, recipeNutrition, subRecipes } from "@shared/nutrition";
+import { withLiveMadeFrom } from "@shared/madeFrom";
 import { useNutritionOf } from "../hooks/useRecipeNutrition";
 import { PrintHelp } from "../components/label/PrintHelp";
 import { LabelExport } from "../components/label/LabelExport";
@@ -67,7 +68,13 @@ export function LabelsPage() {
   const paper = paperOf(paperId);
 
   const rowRecipes = useMemo(() => rows.map((r) => (r.recipeId ? recipeById.get(r.recipeId) : null)), [rows, recipeById]);
-  const { nutOf } = useNutritionOf(rowRecipes, ings.byId);
+  // 自家製の材料の中身のレシピも読み、成分は今の中身から計算し直す（新旧の混ざった値で刷らない。2026-12-19）
+  const nutRecipes = useMemo(() => {
+    const top = rowRecipes.filter((r): r is Recipe => !!r);
+    return [...top, ...top.flatMap((r) => subRecipes(r.items, ings.byId, recipeById))];
+  }, [rowRecipes, ings.byId, recipeById]);
+  const { nutOf } = useNutritionOf(nutRecipes, ings.byId);
+  const liveIngs = useMemo(() => withLiveMadeFrom(ings.byId, recipeById, nutOf), [ings.byId, recipeById, nutOf]);
   const items = useMemo(() => rows.flatMap((row, at) => {
     if (row.free) {
       const problems = row.free.name.trim() && row.free.text.trim() ? [] : ["品目の名前と原材料を入れてください"];
@@ -75,10 +82,10 @@ export function LabelsPage() {
     }
     const r = row.recipeId ? recipeById.get(row.recipeId) : undefined;
     if (!r) return [];
-    const built: BuiltLabel = { ...buildRecipeLabel(r, ings.byId, recipeById, org.settings), nutritionText: nutritionLabelText(recipeNutrition(r.items, ings.byId, nutOf, r.yield), org.settings.labelNutritionBasis) };
+    const built: BuiltLabel = { ...buildRecipeLabel(r, ings.byId, recipeById, org.settings), nutritionText: nutritionLabelText(recipeNutrition(r.items, liveIngs, nutOf, r.yield), org.settings.labelNutritionBasis) };
     const info = labelInfoFor(r, org.settings);
     return [{ at, row, name: r.name, text: info.ingredientsText || built.ingredientsText, content: row.content ?? info.content, info, recipe: r, built, problems: problemsOf(info, built), nutBlock: nutritionBlocked(info, built.nutritionText) }];
-  }), [rows, recipeById, ings.byId, org.settings, nutOf]);
+  }), [rows, recipeById, ings.byId, org.settings, nutOf, liveIngs]);
   const shown = mode === "each" ? items.filter((i) => i.recipe) : items;
 
   // 詰め合わせの名称・期限の「自動の値」：期限は一番短い商品に合わせ、どれかが消費期限なら消費期限

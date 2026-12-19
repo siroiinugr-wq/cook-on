@@ -78,13 +78,13 @@ function RowChecks({ ing, byId, recipeById, nutOf, canEdit, open, noGrams }: {
   if (!issues.length) return null;
   const chips = issues.flatMap((x) => {
     const who = x.via.length ? `${[...x.via, x.name].join(" → ")}：` : "";
-    const texts = [
-      ...(x.nutrition && !(noGrams && !x.via.length) ? [nutritionGapText(x.nutrition)] : []),
-      ...(x.allergen ? ["アレルゲン未確認"] : []),
+    const texts: [string, boolean][] = [
+      ...(x.nutrition && !(noGrams && !x.via.length) ? [[nutritionGapText(x.nutrition), true] as [string, boolean]] : []),
+      ...(x.allergen ? [["アレルゲン未確認", false] as [string, boolean]] : []),
     ];
-    // 中身のレシピが読めない自家製の材料は、中身のレシピへ
-    const to = x.id === ing.id && ing.madeFrom ? `/recipes/${ing.madeFrom}` : canEdit ? open(x.id) : null;
-    return texts.map((t) => ({ key: `${x.id}:${t}`, text: `${who}${t}`, to }));
+    // 中身のレシピが読めない自家製の材料は、中身のレシピへ。栄養の警告からは、材料の編集で空の欄まで動かす（need=nutrition）
+    const to = (nut: boolean) => x.id === ing.id && ing.madeFrom ? `/recipes/${ing.madeFrom}` : canEdit ? `${open(x.id)}${nut ? "&need=nutrition" : ""}` : null;
+    return texts.map(([t, nut]) => ({ key: `${x.id}:${t}`, text: `${who}${t}`, to: to(nut) }));
   });
   if (!chips.length) return null;
   return (

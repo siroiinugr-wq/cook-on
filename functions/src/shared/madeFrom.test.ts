@@ -136,3 +136,50 @@ describe("入れ子の自家製の材料の成分", () => {
     expect(r.nutrition?.kcal).toBe(100);
   });
 });
+
+import { withLiveMadeFrom } from "./madeFrom";
+import { recipeNutrition, nutritionLabelText } from "./nutrition";
+
+// 2026-12-19 GPT 本番再検証：米粉の食塩を 0→1.2 に直すと、親のラベルが 0→0.4→1.2 と途中の値を出し、その間も印刷できた
+describe("自家製の材料の成分は今の中身から計算し直す（withLiveMadeFrom）", () => {
+  const base = { kcal: 360, protein: 6, fat: 0, carbohydrate: 84 };
+  const ing = (id: string, p: Partial<Ingredient>): Ingredient => ({ id, name: id, purchasePrice: null, purchaseQty: 1, purchaseUnit: "g", allergens: [], ...p } as Ingredient);
+  const row = (ingredientId: string, qty: number): RecipeItem => ({ name: ingredientId, qty, unit: "g", ingredientId } as RecipeItem);
+  // 米粉は新しい値（食塩1.2）、生地・菓子に保存してある成分はまだ古い値（食塩0）のまま
+  const rice = ing("rice", { nutrition: { ...base, salt: 1.2 } });
+  const dough = ing("dough", { madeFrom: "r_dough", nutrition: { ...base, salt: 0 }, nutritionMissing: 0 });
+  const sweet = ing("sweet", { madeFrom: "r_sweet", nutrition: { ...base, salt: 0 }, nutritionMissing: 0 });
+  const byId = new Map([rice, dough, sweet].map((i) => [i.id, i]));
+  const recipes = new Map([
+    ["r_dough", { items: [row("rice", 100)] }],
+    ["r_sweet", { items: [row("dough", 50), row("rice", 25)] }],
+  ]);
+  const nutOf = (i: Ingredient) => i.nutrition ?? null;
+  const y = { pieces: 1 };
+
+  it("保存した値のままだと途中の値（0.4）が出る＝不具合の再現", () => {
+    const n = recipeNutrition([row("dough", 50), row("rice", 25)], byId, nutOf, y);
+    expect(n.per100?.salt).toBeCloseTo(0.4);
+  });
+  it("今の中身から計算すると、全段が同じ時点の材料で 1.2 になる（二段でも）", () => {
+    const live = withLiveMadeFrom(byId, recipes, nutOf);
+    expect(live.get("dough")?.nutrition?.salt).toBeCloseTo(1.2);
+    expect(recipeNutrition([row("dough", 50), row("rice", 25)], live, nutOf, y).per100?.salt).toBeCloseTo(1.2);
+    expect(recipeNutrition([row("sweet", 50)], live, nutOf, y).per100?.salt).toBeCloseTo(1.2);
+    // 元の一覧は書き換えない
+    expect(byId.get("dough")?.nutrition?.salt).toBe(0);
+  });
+  it("中身の材料の成分が欠けたら、保存した値が残っていても欠けとして扱い、ラベルに出さない", () => {
+    const { salt: _s, ...noSalt } = { ...base, salt: 0 };
+    const m = new Map(byId); m.set("rice", ing("rice", { nutrition: noSalt }));
+    const live = withLiveMadeFrom(m, recipes, nutOf);
+    const n = recipeNutrition([row("sweet", 50)], live, nutOf, y);
+    expect(nutritionLabelText(n)).toBeNull();
+  });
+  it("中身のレシピが無い材料・輪になっている材料は保存した値のまま", () => {
+    const loop = new Map([["r_dough", { items: [row("dough", 10), row("rice", 10)] }]]);
+    const live = withLiveMadeFrom(byId, loop, nutOf);
+    expect(live.get("dough")?.nutrition?.salt).toBe(0);
+    expect(live.get("sweet")?.nutrition?.salt).toBe(0);
+  });
+});

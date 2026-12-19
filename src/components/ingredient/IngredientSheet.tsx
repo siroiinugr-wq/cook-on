@@ -1,5 +1,5 @@
 // 材料の登録・編集。仕入れ値を変えると、使っているレシピの原価が自動で計算し直され、目標を超えたらお知らせが出る
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SheetSaveBar, sameValue, useUnsaved } from "../common/Unsaved";
 import { Link } from "react-router-dom";
 import { ALLERGENS, allergenName, type AllergenId } from "@shared/allergens";
@@ -37,12 +37,14 @@ const PIECE: Unit[] = ["個", "枚", "本"];
 const LIQUID: Unit[] = ["ml", "l", "大さじ", "小さじ", "カップ"];
 type Hist = { from: { price: number | null; qty: number; unit: string }; to: { price: number | null; qty: number; unit: string }; at: unknown };
 
-export function IngredientSheet({ orgId, uid, ing, usedIn, usedBy = [], recipes = [], ingById, onClose, makeRecipe }: {
+export function IngredientSheet({ orgId, uid, ing, usedIn, usedBy = [], recipes = [], ingById, onClose, makeRecipe, focusNutrition }: {
   orgId: string; uid: string; ing: Ingredient | null; usedIn: number; usedBy?: { id: string; name: string }[];
   /** 自家製の材料の結び先を選ぶためのレシピと材料（無ければ自家製の欄を出さない） */
   recipes?: Recipe[]; ingById?: Map<string, Ingredient>; onClose: () => void;
   /** 「この材料のレシピを作る」を押したとき（レシピの編集の中から開いたとき：書きかけをしまってから寄り道する）。無ければふつうのリンク */
   makeRecipe?: (ing: Ingredient) => void;
+  /** 栄養の警告から開いたとき：空の栄養の欄を保存ボタンの上に見えるところまで1回だけ動かす */
+  focusNutrition?: boolean;
 }) {
   // スタッフ（値段を見られない人）には仕入れ値・ネットの値段・仕入れ先・値段の記録を出さない。保存のときも値段の項目は送らない（lib/store.ts）
   const { seeMoney } = useOrgCtx();
@@ -182,7 +184,7 @@ export function IngredientSheet({ orgId, uid, ing, usedIn, usedBy = [], recipes 
         </div>}
         {!made && <>
         {ing && seeMoney && <WebOfferList ing={{ ...ing, ...d, id: ing.id }} onUse={(o) => { const p = offerPatch(o); setPriceText(String(o.price)); set(p); }} />}
-        <NutritionInput text={nutText} set={setNutText} hasGlobal={globalHasNutrition} ai={d.nutritionSource === "ai" && d.nutritionWeb && sameNutrition(nutritionOut(nutText), d.nutritionWeb.values) ? d.nutritionWeb : null}
+        <NutritionInput text={nutText} set={setNutText} hasGlobal={globalHasNutrition} reveal={!!focusNutrition} ai={d.nutritionSource === "ai" && d.nutritionWeb && sameNutrition(nutritionOut(nutText), d.nutritionWeb.values) ? d.nutritionWeb : null}
           search={ing && !globalHasNutrition && !nutritionComplete(nutritionOut(nutText)) ? (
             <NutritionFill targets={[{ id: ing.id, name: d.name || ing.name }]} label="AIがネットで調べて入れる"
               onDone={(xs) => {
@@ -408,8 +410,10 @@ function sameNutrition(a: Record<string, number> | null, b: Record<string, numbe
   return !!a && NUTRITION_KEYS.every((k) => (a[k] ?? null) === (b[k] ?? null));
 }
 
-function NutritionInput({ text, set, hasGlobal, ai, search }: {
+function NutritionInput({ text, set, hasGlobal, ai, search, reveal }: {
   text: Record<string, string>; set: (t: Record<string, string>) => void; hasGlobal: boolean;
+  /** 開いたときに1回だけ、最初の空の欄を画面のまん中へ（打ち始めたあとは動かさない。字を打つ欄にはしない＝キーボードを勝手に出さない） */
+  reveal?: boolean;
   /** AIがネットで調べた値のままなら、その記録（「AI推定」と出典を出す） */
   ai: NutritionWeb | null;
   /** AIでネットを調べるボタン（成分が無いときだけ） */
@@ -418,6 +422,18 @@ function NutritionInput({ text, set, hasGlobal, ai, search }: {
   const filled = NUTRITION_KEYS.some((k) => text[k]?.trim());
   const lack = missingNutrients(nutritionOut(text));
   const units: Record<string, string> = { kcal: "kcal", protein: "g", fat: "g", carbohydrate: "g", salt: "g" };
+  const firstEmpty = useRef<HTMLInputElement | null>(null);
+  const revealed = useRef(false);
+  useEffect(() => {
+    if (!reveal || revealed.current) return;
+    // アコーディオンが開いて並び終わってから動かす（保存ボタンは下に固定なので、まん中に置けば隠れない）
+    const t = window.setTimeout(() => {
+      revealed.current = true;
+      firstEmpty.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 150);
+    return () => window.clearTimeout(t);
+  }, [reveal]);
+  const emptyKey = NUTRITION_KEYS.find((k) => !text[k]?.trim());
   return (
     <Accordion title="栄養成分（100gあたり）" summary={ai ? `AI推定：熱量 ${text.kcal || "—"}kcal（ネットで調べた値）` : filled ? `手で入れた値：熱量 ${text.kcal || "—"}kcal${lack.length ? `・${lack.length}項目が空` : ""}` : hasGlobal ? "成分表の値を使っています。袋の値で上書きできます" : "成分が分かりません。袋の裏の値を入れるか、AIがネットで調べるとラベルに使えます"} defaultOpen={(!filled && !hasGlobal) || (filled && lack.length > 0)}>
       <div className="space-y-2">
@@ -434,7 +450,7 @@ function NutritionInput({ text, set, hasGlobal, ai, search }: {
         <div className="grid grid-cols-3 gap-2">
           {NUTRITION_KEYS.map((k) => (
             <label key={k} className="space-y-1"><span className={ui.label}>{NUTRIENT_LABELS[k]}（{units[k]}）</span>
-              <input className={ui.input} inputMode="decimal" value={text[k] ?? ""} onChange={(e) => set({ ...text, [k]: numText(e.target.value) })} /></label>
+              <input ref={k === emptyKey ? firstEmpty : undefined} className={ui.input} inputMode="decimal" value={text[k] ?? ""} onChange={(e) => set({ ...text, [k]: numText(e.target.value) })} /></label>
           ))}
         </div>
         {filled && lack.length > 0 && <p className="text-xs text-warn-strong">{lack.map((k) => LABEL_NUTRIENT_NAMES[k]).join("・")}が空です。下書きとして保存できますが、5つそろうまでラベルの栄養成分表示には使えません。</p>}

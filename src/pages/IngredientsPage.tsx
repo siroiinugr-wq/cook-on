@@ -42,9 +42,12 @@ export function IngredientsPage() {
   const openId = params.get("open");
   // レシピ・ラベルの画面から来たときは、保存・閉じたらそこへ戻る（自分のアプリの中のレシピの画面だけ）
   const [from, setFrom] = useState<string | null>(null);
+  // 栄養の警告から来たときは、材料の編集で空の栄養の欄まで1回だけ動かす
+  const [need, setNeed] = useState<"nutrition" | null>(null);
   const nav = useNavigate();
   const close = () => {
     setEdit(null);
+    setNeed(null);
     if (from) { setFrom(null); nav(from); }
   };
   useEffect(() => {
@@ -54,6 +57,7 @@ export function IngredientsPage() {
       setEdit(hit);
       const f = params.get("from");
       setFrom(f && /^\/recipes\/[^/]+(\/label)?$/.test(f) ? f : null);
+      setNeed(params.get("need") === "nutrition" ? "nutrition" : null);
     }
     setParams({}, { replace: true });
   }, [openId, loading, list, setParams, canEdit]);
@@ -133,7 +137,7 @@ export function IngredientsPage() {
           })}
         </ul>
       )}
-      {edit && <IngredientSheet orgId={orgId} uid={uid} ing={edit === "new" ? null : edit} usedIn={edit === "new" ? 0 : usedIn.get(edit.id) ?? 0} usedBy={edit === "new" ? [] : usedBy.get(edit.id) ?? []} recipes={recipes.list} ingById={byId} onClose={close} />}
+      {edit && <IngredientSheet orgId={orgId} uid={uid} ing={edit === "new" ? null : edit} usedIn={edit === "new" ? 0 : usedIn.get(edit.id) ?? 0} usedBy={edit === "new" ? [] : usedBy.get(edit.id) ?? []} recipes={recipes.list} ingById={byId} onClose={close} focusNutrition={need === "nutrition"} />}
     </div>
   );
 }
