@@ -110,14 +110,14 @@ productSizes/{照合キー}                     ネットで確かめた商品�
 
 - **ホーム画面に追加ボタン**：`public/a2hs.js`（全アプリで同じファイル）。スマホのブラウザで開いたときだけ出し、スクロール中は消える。位置は読み込みタグの `data-bottom`・`data-side`・`data-z` で調整。manifest の `related_applications` で Android のインストール済みを判定
 - **新しい版の知らせ**：`public/update-check.js`（全アプリで同じファイル）＋ `scripts/stamp-version.mjs`（ビルドのたびに `public/version.json` に版＝コミットID）。index.html の `data-version="%VITE_APP_VERSION%"` と公開中の版を5分ごと・画面に戻ったときに比べ、違えば上に「読み込み直す」。OMNI の帯と同じ仕様
-- **公開は手で**：MASA が Mac から都度出す。夜間の自動公開は入れない（2026-11-11 MASA判断で取りやめ）。出すと、開いたままの画面に上の「読み込み直す」が出る
+- **公開はマージで自動（2026-12-19 MASA「GitHubから直接デプロイまで」）**：PR を main にマージすると GitHub Actions「本番に出す」（`.github/workflows/deploy.yml`）がテスト→組み立て→`firebase deploy --project cook-on-plaz` まで行う。鍵は Secrets の `FIREBASE_SERVICE_ACCOUNT`・`APP_ENV`（Mac の .env.local）・`FUNCTIONS_ENV`（functions/.env）。手順と初回の準備は `docs/release.md`。夜間の自動公開（2026-11-07〜11-11）とは別物で、マージした時に出る。Mac からの `npm run release` も使える。出すと、開いたままの画面に上の「読み込み直す」が出る
 - **ニックネーム**：メンバーどうし（管理者も）に見せるのはニックネームだけ。メールアドレスは members に置かず、画面にも出さない（自分のアドレスを自分に見せるのは可）。ニックネームが無い人は入る前に1回だけ決めてもらい、設定の「ニックネーム」（`components/settings/NicknameSection.tsx`、`/settings#me`）で変えられる。保存はサーバーの関数だけ（members は画面から書けないまま）。新しく members を作る処理に email を書かない
   - 判定は `shared/nickname.ts`、保存は `core/profile.ts` の `setNickname`、以前の members のメールは管理者が開いたときに `hideMemberEmails` が消す（端末ごとに1回）。画面は `components/common/Nickname.tsx`・`lib/profile.ts`
 
 ## よく使うコマンド
 Mac で触る前に必ず `git pull`。
 
-**本番に出すのはこの1本だけ**（取り込み→組み立て→ルール・索引・Storage・関数・画面をまとめて出す）。MASA への案内もこれだけを、1つのコピペ用ブロックで書く（cd で移動 → git pull から。全プロジェクト共通の決まり、2026-11-03）：
+**ふだんは PR をマージするだけで本番に出る**（上の「公開はマージで自動」）。Mac から手で出すときはこの1本（取り込み→組み立て→ルール・索引・Storage・関数・画面をまとめて出す）。MASA への案内もこれだけを、1つのコピペ用ブロックで書く（cd で移動 → git pull から。全プロジェクト共通の決まり、2026-11-03）：
 ```
 cd ~/cook-on && git pull && npm run release
 ```
