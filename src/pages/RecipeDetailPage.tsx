@@ -1,4 +1,5 @@
-// レシピの詳細：分量（材料の表）→ 単価（原価と売価）→ 作業モードの準備（倍率・作業モード・ラベル）→ 作り方（MASA 2026-11-15）。
+// レシピの詳細：表示の確認（足りないときだけ）→ 分量（材料の表。行ごとに足りないもの）→ ほかのレシピの材料にする → 次にやること（たたむ）
+// → 単価（原価と売価）→ 作業モードの準備（倍率・作業モード・ラベル）→ 作り方（MASA 2026-11-15、2026-12-19 検証を受けて上を足した）。
 // 試作の印と次の改善点のメモ・履歴・AI相談もここから
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { allergenName } from "@shared/allergens";
@@ -25,6 +26,9 @@ import { NutritionCard } from "../components/recipe/NutritionCard";
 import { UseAsIngredient } from "../components/recipe/UseAsIngredient";
 import { TrialCard } from "../components/recipe/TrialCard";
 import { RecipeNext } from "../components/recipe/RecipeNext";
+import { useNutritionOf } from "../hooks/useRecipeNutrition";
+import { ingredientNutritionGap, type NutritionOf } from "@shared/nutrition";
+import type { Ingredient, Recipe } from "@shared/types";
 
 export function RecipeDetailPage() {
   const { id } = useParams();
@@ -35,6 +39,7 @@ export function RecipeDetailPage() {
   const [mode, setMode] = useScale();
   const confirm = useConfirm();
   const nav = useNavigate();
+  const { nutOf, ready: nutReady } = useNutritionOf([recipe], ings.byId);
 
   if (loading) return <p className="py-10 text-center text-muted">読み込み中…</p>;
   if (!recipe) return <div className="space-y-3 py-10 text-center"><p>レシピが見つかりません。</p><Link to="/" className={ui.quiet}>一覧へ</Link></div>;
@@ -67,7 +72,7 @@ export function RecipeDetailPage() {
         <span className="text-muted">第{recipe.version}版</span>
       </div>
       {recipe.trial && <TrialCard orgId={orgId} recipe={recipe} canEdit={canEdit} />}
-      {canEdit && !archived && !ings.loading && <RecipeNext recipe={recipe} byId={ings.byId} money={seeMoney} />}
+      {!ings.loading && nutReady && <LabelChecks recipe={recipe} byId={ings.byId} nutOf={nutOf} />}
 
       {noPieces && (
         <p className="rounded-xl bg-warn-soft p-3 text-sm text-warn-strong">
@@ -76,14 +81,17 @@ export function RecipeDetailPage() {
         </p>
       )}
 
-      <section className="space-y-2">
+      <section id="items" className="scroll-mt-20 space-y-2">
         <div className="flex items-baseline gap-2">
           <h2 className="font-bold">分量</h2>
           <span className="text-xs text-muted">{factor === 1 ? `1ロット（${pieces}個分）` : `×${formatQty(Math.round(factor * 1000) / 1000)}（${formatQty(Math.round(pieces * factor * 10) / 10)}個分）`}</span>
           <a href="#prep" className="ml-auto text-xs text-clay-strong underline">倍率を変える</a>
         </div>
-        <ItemsTable items={recipe.items} byId={ings.byId} factor={factor} />
+        <ItemsTable items={recipe.items} byId={ings.byId} factor={factor} nutOf={nutReady ? nutOf : undefined} canEdit={canEdit} />
       </section>
+
+      {!archived && <UseAsIngredient orgId={orgId} uid={uid} recipe={recipe} ings={ings} canEdit={canEdit} />}
+      {canEdit && !archived && !ings.loading && <RecipeNext recipe={recipe} byId={ings.byId} money={seeMoney} />}
 
       {seeMoney && (
         <section className="space-y-2">
@@ -131,7 +139,6 @@ export function RecipeDetailPage() {
       )}
       {recipe.memo && <p className={`${ui.card} whitespace-pre-wrap text-sm text-ink-soft`}>{recipe.memo}</p>}
 
-      {!archived && <UseAsIngredient orgId={orgId} uid={uid} recipe={recipe} ings={ings} canEdit={canEdit} />}
       {!recipe.trial && canEdit && !archived && <TrialCard orgId={orgId} recipe={recipe} canEdit={canEdit} />}
 
       {canRun("aiSuggest") && (
@@ -165,4 +172,28 @@ function Photo({ path, className }: { path: string; className: string }) {
   const url = usePhotoUrl(path);
   if (!url) return <span className={`block rounded-xl bg-sand ${className}`} />;
   return <a href={url} target="_blank" rel="noreferrer" className={`block overflow-hidden rounded-xl bg-sand ${className}`}><img src={url} alt="" className="h-full w-full object-cover" /></a>;
+}
+
+/**
+ * 「表示の確認」：ラベルに要るもの（栄養成分・アレルゲン）が足りない材料の数。足りないときだけ出し、押すと分量の表へ。
+ * 同じ材料が2行あっても1件と数える。行ごとの理由は分量の表に出る
+ */
+function LabelChecks({ recipe, byId, nutOf }: { recipe: Recipe; byId: Map<string, Ingredient>; nutOf: NutritionOf }) {
+  const rows = recipe.items.filter((it) => it.name.trim() && it.unit !== "適量");
+  const ings = [...new Map(rows.flatMap((it) => {
+    const i = it.ingredientId ? byId.get(it.ingredientId) : undefined;
+    return i ? [[i.id, i] as const] : [];
+  })).values()];
+  const unlinked = new Set(rows.filter((it) => !it.ingredientId || !byId.has(it.ingredientId)).map((it) => it.name.trim())).size;
+  const nut = ings.filter((i) => ingredientNutritionGap(i, nutOf)).length;
+  const allergen = ings.filter((i) => !i.madeFrom && i.allergensConfirmed !== true).length;
+  const parts = [nut && `栄養未入力 ${nut}件`, allergen && `アレルゲン未確認 ${allergen}件`, unlinked && `未登録 ${unlinked}件`].filter(Boolean);
+  if (!parts.length) return null;
+  return (
+    <a href="#items" className="flex items-center gap-2 rounded-xl bg-warn-soft px-3 py-2 text-sm text-warn-strong">
+      <span className="font-bold">表示の確認</span>
+      <span className="flex-1">{parts.join("・")}</span>
+      <span className="text-xs underline">材料の表へ</span>
+    </a>
+  );
 }
