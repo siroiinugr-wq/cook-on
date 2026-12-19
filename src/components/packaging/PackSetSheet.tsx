@@ -1,6 +1,6 @@
 // 包装セットを作る・直す（例：10cm袋1枚＋脱酸素剤30 1個＋シール1枚）。レシピにはセットごと「1個あたり」で付ける
 import { useState } from "react";
-import { SaveBar, sameValue, useUnsaved } from "../common/Unsaved";
+import { SheetSaveBar, sameValue, useUnsaved } from "../common/Unsaved";
 import { yen } from "@shared/cost";
 import { PACK_LIMITS, packUnitCost, setCost } from "@shared/packaging";
 import type { PackagingMaterial, PackagingSet, PackSetItem } from "@shared/types";
@@ -100,9 +100,7 @@ export function PackSetSheet({ orgId, uid, set, materials, usedIn, onClose }: Pr
         </p>
         {set && usedIn > 0 && <p className="text-xs text-muted">{usedIn}件のレシピで使っています。中身を変えると、そのレシピの原価も自動で計算し直します。</p>}
         {err && <p className="text-sm text-ng">{err}</p>}
-        {dirty
-          ? <SaveBar sheet show busy={busy} disabled={!name.trim() || !items.length} onSave={save} note={!name.trim() || !items.length ? "名前と中身を入れると保存できます" : "まだ保存していません"} />
-          : <button disabled={busy || !name.trim() || !items.length} onClick={save} className={`w-full ${ui.primary}`}>{busy ? "保存しています…" : "保存する"}</button>}
+        <SheetSaveBar dirty={dirty} busy={busy} disabled={!name.trim() || !items.length} onSave={save} note={!name.trim() || !items.length ? "名前と中身を入れると保存できます" : undefined} />
         {set && <button onClick={remove} className={`w-full ${ui.quiet} text-ng`}>このセットを消す</button>}
       </div>
     </Sheet>

@@ -114,3 +114,22 @@ export function SaveBar({ show, busy, onSave, label = "保存する", note = "�
     <div className={`no-print fixed inset-x-0 z-40 border-t border-line bg-warn-soft/95 px-4 py-3 backdrop-blur ${nav ? "bottom-16" : "bottom-0"}`}>{inner}</div>
   );
 }
+
+/**
+ * シートの下の保存ボタン。直す前も後も同じ枠・同じ高さで出し、文言と色だけ変える。
+ * 以前は直したとたんに普通のボタンから SaveBar に入れ替わり、枠の高さが25pxほど変わって、打っている欄が上に動いた（2026-12-19 GPT 検証）。
+ * 直していなくても保存はできる（今までどおり）
+ */
+export function SheetSaveBar({ dirty, busy, onSave, disabled = false, note, label = "保存する" }: {
+  dirty: boolean; busy?: boolean; onSave: () => void; disabled?: boolean; note?: string; label?: string;
+}) {
+  return (
+    <div className={`no-print sticky -bottom-5 -mx-5 mt-4 border-t px-5 py-3 backdrop-blur ${dirty ? "border-line bg-warn-soft/95" : "border-transparent bg-paper/95"}`}>
+      <div className="mx-auto flex max-w-3xl items-center gap-3">
+        <p className={`line-clamp-2 flex-1 text-sm ${dirty ? "font-bold text-warn-strong" : "text-muted"}`}>{note ?? (dirty ? "まだ保存していません" : "")}</p>
+        <button type="button" disabled={busy || disabled} onClick={onSave}
+          className="rounded-xl bg-clay px-5 py-3 font-bold text-white shadow disabled:opacity-50">{busy ? "保存中…" : label}</button>
+      </div>
+    </div>
+  );
+}

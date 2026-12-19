@@ -2,7 +2,7 @@
 // 保存先は organizations/{orgId}/stepTemplates（お店のみんなで使える）。写真は orgs/{orgId}/recipes/_steps/
 // レシピに入れた工程は「どのよく使う工程の何番目か」を覚えているので、あとでよく使う工程を直すと、使っているレシピに反映できる。
 import { useState } from "react";
-import { SaveBar, sameValue } from "../../common/Unsaved";
+import { SheetSaveBar, sameValue } from "../../common/Unsaved";
 import { recipesUsingTemplate } from "@shared/steps";
 import type { Recipe, RecipeStep, StepTemplate } from "@shared/types";
 import { useCol } from "../../../hooks/useData";
@@ -190,9 +190,7 @@ function EditTemplateSheet({ orgId, uid, template, recipes, currentRecipeId, onS
         ))}
         {rows.length < 20 && <button className={`w-full ${ui.secondary} py-2 text-sm`} onClick={() => setRows([...rows, { text: "", photo: "" }])}>＋ 工程を足す</button>}
         {err && <p className="text-sm text-ng">{err}</p>}
-        {dirty
-          ? <SaveBar sheet show busy={busy !== -2} disabled={!name.trim() || !clean.length} onSave={save} note="まだ保存していません" />
-          : <button disabled={busy !== -2 || !name.trim() || !clean.length} onClick={save} className={`w-full ${ui.primary}`}>{busy === -1 ? "保存しています…" : "保存する"}</button>}
+        <SheetSaveBar dirty={dirty} busy={busy !== -2} disabled={!name.trim() || !clean.length} onSave={save} />
       </div>
     </Sheet>
   );
