@@ -8,16 +8,18 @@ import { useCol } from "./useData";
 import { useIngredients } from "./useIngredients";
 import { useAutoRefPrice } from "./useAutoRefPrice";
 import { useAutoLink } from "./useAutoLink";
+import { useNotices } from "./useNotices";
 import { call } from "../lib/store";
 
 export interface Todo { key: string; title: string; sub: string; to: string; count: number; tone: "ng" | "warn" | "info" }
 
 export function useTodo() {
   const { orgId, org, canEdit, isAdmin, seeMoney } = useOrgCtx();
-  // 値上がり・届いたレシート・仕入れ値はオーナー・管理者だけ（スタッフはルールでも読めない）
-  const alerts = useCol(seeMoney ? `organizations/${orgId}/alerts` : null, { where: [["read", "==", false]] });
+  // 届いたレシート・仕入れ値はオーナー・管理者だけ（スタッフはルールでも読めない）
   const inbox = useCol(seeMoney ? `organizations/${orgId}/purchaseInbox` : null);
   const ings = useIngredients(orgId);
+  // お知らせ（未入力のあるレシピ・値上がり）。やることの画面の「お知らせ」に並ぶ
+  const notices = useNotices(ings.list);
   // 参考価格があるのに空の材料は、ここで自動で入れる（どの画面を開いても動くように、下の入口と同じ所で）
   useAutoRefPrice(orgId, ings.list, seeMoney && !ings.loading);
   // 共有の材料（成分表）に名前がぴったり同じものは、自動で結ぶ（栄養成分・参考価格が入る）
@@ -34,7 +36,7 @@ export function useTodo() {
     const noLink = ings.list.filter((i) => !i.madeFrom && !i.globalRef).length;
     const noAddress = !org.settings.manufacturerAddress?.trim() || !org.settings.manufacturer?.trim();
     const list: Todo[] = [
-      { key: "alerts", tone: "ng" as const, count: alerts.list.length, to: "/", title: `値上がりで目標の原価率を超えたレシピ ${alerts.list.length}件`, sub: "レシピの一覧のいちばん上で確かめられます" },
+      { key: "alerts", tone: "ng" as const, count: notices.alerts.length, to: "/todo#notices", title: `値上がりで目標の原価率を超えたレシピ ${notices.alerts.length}件`, sub: "下の「お知らせ」で確かめて、まとめて確認済みにできます" },
       ...(canEdit ? [
         { key: "inbox", tone: "info", count: inbox.list.length, to: "/ingredients/invoices", title: `AI経理から届いたレシート ${inbox.list.length}枚`, sub: "読み込むと材料の仕入れ値が最新になります" },
         // スタッフはデータの整理に入れないので、材料の一覧で1つずつ確かめる
@@ -49,9 +51,10 @@ export function useTodo() {
       ...(seeMoney ? [{ key: "ref", tone: "info", count: refPrice, to: "/tidy#price", title: `参考価格のままの材料 ${refPrice}件`, sub: "お店の仕入れ値が分かったら直すと、原価が正確になります" }] as Todo[] : []),
     ].filter((t) => t.count > 0);
     // バッジは「すぐ片付けたいもの」だけ（参考価格のままは数えない）
-    const badge = list.filter((t) => t.key !== "ref" && t.key !== "link").length;
-    return { list, badge, inbox: inbox.list.length, loading: ings.loading };
-  }, [alerts.list.length, inbox.list.length, ings.list, ings.loading, org.settings.manufacturer, org.settings.manufacturerAddress, canEdit, isAdmin, seeMoney]);
+    // 未入力のあるレシピも1つと数える（解除したものは数えない）
+    const badge = list.filter((t) => t.key !== "ref" && t.key !== "link").length + (notices.open.length ? 1 : 0);
+    return { list, badge, notices, inbox: inbox.list.length, loading: ings.loading };
+  }, [notices, inbox.list.length, ings.list, ings.loading, org.settings.manufacturer, org.settings.manufacturerAddress, canEdit, isAdmin, seeMoney]);
 }
 
 /** スタッフ用の写し（値段を抜いたレシピと材料）がまだ無い店舗は、管理者が開いたときに1回だけ作る（公開した直後の1回） */

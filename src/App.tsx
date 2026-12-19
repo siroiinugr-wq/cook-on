@@ -32,6 +32,7 @@ import { TidyPage } from "./pages/TidyPage";
 import { AdminSuggestionsPage } from "./pages/AdminSuggestionsPage";
 import { InvoicePhotosPage } from "./pages/InvoicePhotosPage";
 import { TodoPage } from "./pages/TodoPage";
+import { NavPage } from "./pages/NavPage";
 import { useOrgCtx } from "./contexts/OrgContext";
 import type { ReactNode } from "react";
 
@@ -101,6 +102,7 @@ function Main({ orgId, onCreated }: { orgId: string; onCreated: (id: string) => 
             <Route path="/credits" element={<MoneyOnly><CreditsPage /></MoneyOnly>} />
             <Route path="/tidy" element={<MoneyOnly><TidyPage /></MoneyOnly>} />
             <Route path="/todo" element={<TodoPage />} />
+            <Route path="/guide" element={<NavPage />} />
             <Route path="/admin/suggestions" element={<AdminSuggestionsPage />} />
             <Route path="/ingredients/invoices" element={<MoneyOnly><InvoicePhotosPage /></MoneyOnly>} />
             <Route path="/settings" element={<SettingsPage brand={brand} />} />

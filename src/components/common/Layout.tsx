@@ -20,8 +20,9 @@ const NAV: { tab: Tab; to: string; label: string; icon: IconName }[] = [
   { tab: "settings", to: "/settings", label: "設定", icon: "settings" },
 ];
 
-/** いまの画面がどの入口の中か（材料の中の包装・既製品も「材料」を光らせる） */
-export function tabOf(path: string): Tab {
+/** いまの画面がどの入口の中か（材料の中の包装・既製品も「材料」を光らせる）。ナビ（/guide）はどこも光らせない */
+export function tabOf(path: string): Tab | null {
+  if (path.startsWith("/guide")) return null;
   if (path.startsWith("/ingredients/invoices")) return "buy";
   if (/^\/(ingredients|packaging|products)/.test(path)) return "materials";
   if (/^\/(todo|import|tidy)/.test(path)) return "todo";
@@ -59,6 +60,11 @@ export function Layout({ brand, children }: { brand: Branding; children: ReactNo
             <p className="truncate font-bold leading-tight">{org.name || "　"}</p>
           </div>
           {(seeMoney || canAi) && <CreditBadge credits={org.credits} link={seeMoney} />}
+          {/* ナビ：何をしたいかを選んで進む（AI経理と同じ。どの画面からでも開けるよう上に置く） */}
+          <Link to="/guide" aria-label="ナビ（何をするか選んで進む）" aria-current={here === null ? "page" : undefined}
+            className="flex h-10 w-11 shrink-0 flex-col items-center justify-center rounded-xl border border-clay bg-paper text-clay-strong">
+            <Icon name="signpost" className="h-5 w-5 text-clay" /><span className="text-[9px] font-bold leading-none">ナビ</span>
+          </Link>
         </div>
       </header>
       <main className="mx-auto max-w-3xl px-4 py-4">{children}</main>

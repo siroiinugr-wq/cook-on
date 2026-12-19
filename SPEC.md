@@ -21,4 +21,5 @@
 - 2026-12-16: Claude と GPT の共同作業のため AGENTS.md・SPEC.md・PR テンプレート・監査の依頼文を入れた
 - 2026-12-16: 案件メモを CLAUDE.md から docs/PROJECT_MEMO.md に移した（CLAUDE.md は AGENTS.md と案件メモを読み込むだけ）
 - 2026-12-16: 開発タスクは Linear に集約し、Claude が開発、GPT が検証・改善提案を担当する。運用手順は AGENTS.md に記載。
+- 2026-12-19: AI経理と同じ「ナビ」（/guide）を入れた。未入力のあるレシピをお知らせに出し、チェックしてまとめて解除できる（解除はお店で共通）
 - 2026-12-19: main へのマージで本番へ自動公開する（GitHub Actions「本番に出す」、手順は docs/release.md）。Mac からの手での公開も残す

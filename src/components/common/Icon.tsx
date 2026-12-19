@@ -40,6 +40,9 @@ const PATHS = {
   file: "M6 3h8l5 5v13H6zM14 3v5h5",
   photo: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9.5h.01",
   play: "M7 4v16l13-8z",
+  list: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
+  signpost: "M12 3v18M6 5h11l3 3-3 3H6zM18 13H7l-3 3 3 3h11z",
+  bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0",
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -192,3 +192,15 @@ describe("アラート・ブランド・票", () => {
     await assertFails(setDoc(doc(db, "ugcProducts/p1"), { goodCount: 100 }));
   });
 });
+
+describe("未入力のお知らせの解除", () => {
+  const d = { kinds: ["steps", "sell"], by: "u3" };
+  it("編集できる人は解除・戻せる。見るだけの人とほかの店は書けない", async () => {
+    await assertSucceeds(setDoc(doc(as("u3", { orgA: "editor" }), "organizations/orgA/noticeDismiss/r1"), d));
+    await assertSucceeds(getDoc(doc(as("u4", { orgA: "viewer" }), "organizations/orgA/noticeDismiss/r1")));
+    await assertSucceeds(deleteDoc(doc(as("u3", { orgA: "editor" }), "organizations/orgA/noticeDismiss/r1")));
+    await assertFails(setDoc(doc(as("u4", { orgA: "viewer" }), "organizations/orgA/noticeDismiss/r1"), d));
+    await assertFails(setDoc(doc(as("u2", { orgB: "owner" }), "organizations/orgA/noticeDismiss/r1"), d));
+    await assertFails(setDoc(doc(as("u3", { orgA: "editor" }), "organizations/orgA/noticeDismiss/r1"), { ...d, name: "x" }));
+  });
+});
