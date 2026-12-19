@@ -29,3 +29,20 @@ export function suggestNickname(raw: unknown): string {
   const s = String(raw ?? "").trim();
   return s && !/[@＠]/.test(s) ? [...s].slice(0, NICKNAME_MAX).join("") : "";
 }
+
+/**
+ * 新しく入る店舗（作る・招待で入る）に写すニックネーム（2026-12-19 MASA 質問1）。
+ * ほかの店舗の members に決めてあるものから、いちばん新しく決めたもの（nicknameAt）を選ぶ。無ければ null
+ */
+export function inheritNickname(
+  others: Array<{ nickname?: unknown; nicknameAt?: { toMillis?: () => number } | null }>,
+): string | null {
+  let best: { name: string; at: number } | null = null;
+  for (const m of others) {
+    const r = cleanNickname(m.nickname);
+    if (!r.ok) continue;
+    const at = m.nicknameAt?.toMillis?.() ?? 0;
+    if (!best || at > best.at) best = { name: r.name, at };
+  }
+  return best?.name ?? null;
+}

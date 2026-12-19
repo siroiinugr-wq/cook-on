@@ -9,6 +9,7 @@ import { REGION } from "../ai/config";
 import { WELCOME_CREDITS } from "../shared/credits";
 import { DEFAULT_TARGET_RATE } from "../shared/cost";
 import { DEFAULT_BRANDING, type Role } from "../shared/types";
+import { inheritNickname } from "../shared/nickname";
 
 const EDIT: Role[] = ["owner", "admin", "manager", "editor"];
 const ADMIN: Role[] = ["owner", "admin"];
@@ -61,6 +62,12 @@ export const syncMemberClaims = onDocumentWritten(
   },
 );
 
+/** ほかの店舗の members に決めてあるニックネーム（いちばん新しいもの）。無ければ null */
+export async function myNickname(uid: string): Promise<string | null> {
+  const mine = await getFirestore().collectionGroup("members").where("uid", "==", uid).get();
+  return inheritNickname(mine.docs.map((m) => m.data()));
+}
+
 /** はじめに：店舗を作る（作った人が owner）。お試しクレジットと既定のブランドを付ける */
 export const createOrganization = onCall({ region: REGION }, async (req) => {
   if (!req.auth) throw new HttpsError("unauthenticated", "ログインしてください。");
@@ -78,6 +85,9 @@ export const createOrganization = onCall({ region: REGION }, async (req) => {
     throw new HttpsError("resource-exhausted", `作れる店舗は1人${MAX_OWNED_ORGS}つまでです。`);
   }
 
+  // ほかの店舗で決めたニックネームがあれば写す（入るたびに聞き直さない。2026-12-19 MASA）
+  const nickname = await myNickname(uid);
+
   const orgRef = db.collection("organizations").doc();
   const batch = db.batch();
   batch.set(orgRef, {
@@ -92,7 +102,8 @@ export const createOrganization = onCall({ region: REGION }, async (req) => {
     uid,
     role: "owner",
     // メールアドレスは members に置かない（同じ店舗のメンバーが読めるため。表示はニックネーム。core/profile.ts）
-    displayName: req.auth.token.name ?? null,
+    displayName: nickname ?? req.auth.token.name ?? null,
+    ...(nickname ? { nickname, nicknameAt: FieldValue.serverTimestamp() } : {}),
     joinedAt: FieldValue.serverTimestamp(),
   });
   batch.set(orgRef.collection("public").doc("branding"), { ...DEFAULT_BRANDING, appName: DEFAULT_BRANDING.appName });

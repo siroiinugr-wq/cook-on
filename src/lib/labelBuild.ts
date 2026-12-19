@@ -73,6 +73,20 @@ export function labelInfoFor(recipe: Recipe, s: OrgSettings): LabelInfo {
   };
 }
 
+/**
+ * 栄養成分表示がそろわないので印刷を止めるか（2026-12-19 MASA 質問2）。
+ * 「入れる」になっているラベル（お店の設定 labelNutrition が既定、商品ごとに labelInfo.nutrition）だけ止める。
+ * 入れない設定のラベルは止めず、画面に注意を出す（nutritionOmitted）
+ */
+export function nutritionBlocked(info: LabelInfo, nutritionText: string | null | undefined): boolean {
+  return !!info.nutrition && !nutritionText;
+}
+
+/** 栄養成分表示を入れないラベルか（止めないが注意を出す） */
+export function nutritionOmitted(info: LabelInfo): boolean {
+  return !info.nutrition;
+}
+
 /** 手で直した原材料名が、今の自動の文から作ったものでなくなったか（材料が変わった） */
 export function textOutdated(info: LabelInfo, auto: string): boolean {
   return !!info.ingredientsText && !!info.ingredientsBase && info.ingredientsBase !== auto;
