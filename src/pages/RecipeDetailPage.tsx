@@ -27,19 +27,29 @@ import { UseAsIngredient } from "../components/recipe/UseAsIngredient";
 import { TrialCard } from "../components/recipe/TrialCard";
 import { RecipeNext } from "../components/recipe/RecipeNext";
 import { useNutritionOf } from "../hooks/useRecipeNutrition";
-import { ingredientNutritionGap, type NutritionOf } from "@shared/nutrition";
+import { subRecipes, type NutritionOf } from "@shared/nutrition";
 import type { Ingredient, Recipe } from "@shared/types";
+import { useMemo } from "react";
+import { useCol } from "../hooks/useData";
+import { recipeLeafIssues } from "../lib/labelChecks";
 
 export function RecipeDetailPage() {
   const { id } = useParams();
-  const { orgId, uid, org, canEdit, seeMoney, canRun } = useOrgCtx();
+  const { orgId, uid, org, canEdit, seeMoney, canRun, recipesPath } = useOrgCtx();
   const { recipe, loading } = useRecipe(orgId, id);
   const ings = useIngredients(orgId);
   const pack = usePackaging(orgId);
   const [mode, setMode] = useScale();
   const confirm = useConfirm();
   const nav = useNavigate();
-  const { nutOf, ready: nutReady } = useNutritionOf([recipe], ings.byId);
+  // 自家製の材料を使うときだけ、中身のレシピを読む（中の材料のアレルゲン・成分まで「表示の確認」と行の印に出す。ラベルと同じたどり方）
+  const homemade = !!recipe?.items.some((it) => it.ingredientId && ings.byId.get(it.ingredientId)?.madeFrom);
+  const all = useCol<Recipe>(homemade ? recipesPath : null);
+  const recipeById = useMemo(() => new Map(all.list.map((r) => [r.id, r as Recipe])), [all.list]);
+  const subs = useMemo(() => (recipe ? subRecipes(recipe.items, ings.byId, recipeById) : []), [recipe, ings.byId, recipeById]);
+  const { nutOf, ready: nutReady } = useNutritionOf(useMemo(() => [recipe, ...subs], [recipe, subs]), ings.byId);
+  // 材料・中身のレシピ・成分を読み終わるまで、「材料の一覧に無い」「0円」などを確定の表示にしない
+  const ready = !ings.loading && (!homemade || !all.loading) && nutReady;
 
   if (loading) return <p className="py-10 text-center text-muted">読み込み中…</p>;
   if (!recipe) return <div className="space-y-3 py-10 text-center"><p>レシピが見つかりません。</p><Link to="/" className={ui.quiet}>一覧へ</Link></div>;
@@ -72,7 +82,7 @@ export function RecipeDetailPage() {
         <span className="text-muted">第{recipe.version}版</span>
       </div>
       {recipe.trial && <TrialCard orgId={orgId} recipe={recipe} canEdit={canEdit} />}
-      {!ings.loading && nutReady && <LabelChecks recipe={recipe} byId={ings.byId} nutOf={nutOf} />}
+      {ready && <LabelChecks recipe={recipe} byId={ings.byId} recipeById={recipeById} nutOf={nutOf} />}
 
       {noPieces && (
         <p className="rounded-xl bg-warn-soft p-3 text-sm text-warn-strong">
@@ -87,13 +97,15 @@ export function RecipeDetailPage() {
           <span className="text-xs text-muted">{factor === 1 ? `1ロット（${pieces}個分）` : `×${formatQty(Math.round(factor * 1000) / 1000)}（${formatQty(Math.round(pieces * factor * 10) / 10)}個分）`}</span>
           <a href="#prep" className="ml-auto text-xs text-clay-strong underline">倍率を変える</a>
         </div>
-        <ItemsTable items={recipe.items} byId={ings.byId} factor={factor} nutOf={nutReady ? nutOf : undefined} canEdit={canEdit} />
+        {ready
+          ? <ItemsTable items={recipe.items} byId={ings.byId} factor={factor} nutOf={nutOf} canEdit={canEdit} recipeById={recipeById} />
+          : <p className="rounded-2xl border border-line bg-paper px-3 py-6 text-center text-sm text-muted">材料を読み込んでいます…</p>}
       </section>
 
       {!archived && <UseAsIngredient orgId={orgId} uid={uid} recipe={recipe} ings={ings} canEdit={canEdit} />}
       {canEdit && !archived && !ings.loading && <RecipeNext recipe={recipe} byId={ings.byId} money={seeMoney} />}
 
-      {seeMoney && (
+      {seeMoney && ready && (
         <section className="space-y-2">
           <h2 className="font-bold">単価</h2>
           <CostPanel recipe={recipe} byId={ings.byId} pack={pack.ctx} defaultTarget={org.settings.targetCostRate} sell={org.settings} />
@@ -176,17 +188,14 @@ function Photo({ path, className }: { path: string; className: string }) {
 
 /**
  * 「表示の確認」：ラベルに要るもの（栄養成分・アレルゲン）が足りない材料の数。足りないときだけ出し、押すと分量の表へ。
- * 同じ材料が2行あっても1件と数える。行ごとの理由は分量の表に出る
+ * 自家製の材料は中身までたどって仕入れる材料で数え、同じ材料は（2つの経路で使っても）1件。ラベルの画面と同じ判定
  */
-function LabelChecks({ recipe, byId, nutOf }: { recipe: Recipe; byId: Map<string, Ingredient>; nutOf: NutritionOf }) {
+function LabelChecks({ recipe, byId, recipeById, nutOf }: { recipe: Recipe; byId: Map<string, Ingredient>; recipeById: Map<string, Recipe>; nutOf: NutritionOf }) {
   const rows = recipe.items.filter((it) => it.name.trim() && it.unit !== "適量");
-  const ings = [...new Map(rows.flatMap((it) => {
-    const i = it.ingredientId ? byId.get(it.ingredientId) : undefined;
-    return i ? [[i.id, i] as const] : [];
-  })).values()];
+  const issues = recipeLeafIssues(recipe.items, byId, recipeById, nutOf);
   const unlinked = new Set(rows.filter((it) => !it.ingredientId || !byId.has(it.ingredientId)).map((it) => it.name.trim())).size;
-  const nut = ings.filter((i) => ingredientNutritionGap(i, nutOf)).length;
-  const allergen = ings.filter((i) => !i.madeFrom && i.allergensConfirmed !== true).length;
+  const nut = issues.filter((x) => x.nutrition).length;
+  const allergen = issues.filter((x) => x.allergen).length;
   const parts = [nut && `栄養未入力 ${nut}件`, allergen && `アレルゲン未確認 ${allergen}件`, unlinked && `未登録 ${unlinked}件`].filter(Boolean);
   if (!parts.length) return null;
   return (
