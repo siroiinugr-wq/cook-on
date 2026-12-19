@@ -6,6 +6,7 @@ import { MEXT_CREDIT } from "@shared/mext";
 import { LABEL_NUTRIENT_NAMES, LABEL_NUTRIENTS, nutrientText, nutritionGapText, nutritionLeaves, recipeNutrition, subRecipes } from "@shared/nutrition";
 import type { Ingredient, Recipe } from "@shared/types";
 import { useNutritionOf } from "../../hooks/useRecipeNutrition";
+import { withLiveMadeFrom } from "@shared/madeFrom";
 import { useCol } from "../../hooks/useData";
 import { NutritionFill } from "./NutritionFill";
 import { ui } from "../common/ui";
@@ -18,8 +19,10 @@ export function NutritionCard({ recipe, byId, canEdit }: { recipe: Recipe; byId:
   const recipeById = useMemo(() => new Map(all.list.map((r) => [r.id, r as Recipe])), [all.list]);
   const subs = useMemo(() => subRecipes(recipe.items, byId, recipeById), [recipe, byId, recipeById]);
   const { nutOf, ready } = useNutritionOf(useMemo(() => [recipe, ...subs], [recipe, subs]), byId);
-  const n = useMemo(() => recipeNutrition(recipe.items, byId, nutOf, recipe.yield), [recipe, byId, nutOf]);
-  const leaves = useMemo(() => nutritionLeaves(recipe.items, byId, recipeById, nutOf), [recipe, byId, recipeById, nutOf]);
+  // 自家製の材料の成分は今の中身から計算し直す（ラベルと同じ。2026-12-19）
+  const live = useMemo(() => withLiveMadeFrom(byId, recipeById, nutOf), [byId, recipeById, nutOf]);
+  const n = useMemo(() => recipeNutrition(recipe.items, live, nutOf, recipe.yield), [recipe, live, nutOf]);
+  const leaves = useMemo(() => nutritionLeaves(recipe.items, live, recipeById, nutOf), [recipe, live, recipeById, nutOf]);
   if (!ready) return null;
   const tidy = canEdit && seeMoney && <Link to="/tidy#link" className="underline">データの整理で共有の材料に結ぶ</Link>;
   if (!n.perPiece) {

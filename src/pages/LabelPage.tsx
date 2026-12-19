@@ -22,6 +22,7 @@ import { AdditiveBox } from "../components/label/AdditiveBox";
 import { nutritionGapText, nutritionLabelText, nutritionLeaves, recipeNutrition, subRecipes } from "@shared/nutrition";
 import { NutritionFill } from "../components/recipe/NutritionFill";
 import { useNutritionOf } from "../hooks/useRecipeNutrition";
+import { withLiveMadeFrom } from "@shared/madeFrom";
 import { NumInput } from "../components/common/NumInput";
 import { StorageField } from "../components/label/StorageField";
 import { SaveBar, sameValue, useUnsaved } from "../components/common/Unsaved";
@@ -66,8 +67,10 @@ export function LabelPage() {
   // 自家製の材料（カスタードなど）の中身のレシピも読む：中身の材料の成分が分からなければ、AIで調べる相手にする
   const subs = useMemo(() => (recipe ? subRecipes(recipe.items, ings.byId, recipeById) : []), [recipe, ings.byId, recipeById]);
   const { nutOf } = useNutritionOf(useMemo(() => [recipe, ...subs], [recipe, subs]), ings.byId);
-  const nut = useMemo(() => (recipe ? recipeNutrition(recipe.items, ings.byId, nutOf, recipe.yield) : null), [recipe, ings.byId, nutOf]);
-  const leaves = useMemo(() => (recipe ? nutritionLeaves(recipe.items, ings.byId, recipeById, nutOf) : []), [recipe, ings.byId, recipeById, nutOf]);
+  // 自家製の材料の成分は、保存した値ではなく今の中身から計算し直す（材料を直した直後に新旧の混ざった値で刷らない。2026-12-19）
+  const liveIngs = useMemo(() => withLiveMadeFrom(ings.byId, recipeById, nutOf), [ings.byId, recipeById, nutOf]);
+  const nut = useMemo(() => (recipe ? recipeNutrition(recipe.items, liveIngs, nutOf, recipe.yield) : null), [recipe, liveIngs, nutOf]);
+  const leaves = useMemo(() => (recipe ? nutritionLeaves(recipe.items, liveIngs, recipeById, nutOf) : []), [recipe, liveIngs, recipeById, nutOf]);
 
   if (loading || !info || !built) return <p className="p-10 text-center text-muted">{loading ? "読み込み中…" : "レシピが見つかりません。"}</p>;
   const set = (p: Partial<LabelInfo>) => setInfo((cur) => (cur ? { ...cur, ...p } : cur));
@@ -188,7 +191,7 @@ export function LabelPage() {
                   // 自家製の材料：中身のレシピのラベル画面で、足りない材料が分かる
                   ? <Link key={m.id} to={`/recipes/${m.recipeId}/label`} className="underline">{m.name}（自家製・{nutritionGapText(m)}・中身を見る）</Link>
                   : canEdit
-                    ? <Link key={m.id} to={`/ingredients?open=${m.id}&from=/recipes/${recipe!.id}/label`} className="underline">{m.name}（{nutritionGapText(m)}）</Link>
+                    ? <Link key={m.id} to={`/ingredients?open=${m.id}&from=/recipes/${recipe!.id}/label&need=nutrition`} className="underline">{m.name}（{nutritionGapText(m)}）</Link>
                     : <span key={m.id}>{m.name}（{nutritionGapText(m)}）</span>)}
                 {nut.missing.filter((n) => !nut.missingIngs.some((m) => m.name === n || m.item === n)).map((n) => <span key={n}>{n}（材料に未登録）</span>)}
               </p>

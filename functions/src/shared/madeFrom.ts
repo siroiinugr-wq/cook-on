@@ -126,3 +126,40 @@ export const HOMEMADE_HINT = /キャラメリゼ|コンフィ|プラリネ|グ�
 
 /** 自家製材料（ほかのレシピの材料として作るレシピ）の分類の名前。一覧では材料に結んだレシピと一緒に別のグループにする */
 export const HOMEMADE_CATEGORY = "自家製材料";
+
+/**
+ * 自家製の材料の成分を、保存してある値ではなく、今の中身のレシピと中身の材料から計算し直した材料の一覧（画面のラベル・栄養の目安用）。
+ * 2026-12-19 GPT 検証：材料を直すと、じかに使う行はすぐ新しい値になるが、自家製の材料に保存した成分はサーバーがあとから入れ直すので、
+ * その間ラベルに新旧が混ざった値（0→0.4→1.2）が出て、印刷もできた。全部を同じ時点の材料から計算すれば混ざらない。
+ * 中身のレシピが読めていない材料・入れ子が輪になっている材料は、保存してある値のまま。計算はサーバーの syncMadeFrom と同じ madeFromNutrition
+ */
+export function withLiveMadeFrom(
+  ingById: Map<string, Ingredient>, recipeById: Map<string, { items: RecipeItem[] }>, nutOf: NutritionOf,
+): Map<string, Ingredient> {
+  const out = new Map(ingById);
+  const done = new Set<string>();
+  const visiting = new Set<string>();
+  // 輪のせいで計算し直せなかった材料（それを使う材料も、保存した値と混ぜないよう計算し直さない）
+  const stale = new Set<string>();
+  const live: NutritionOf = (ing) => {
+    const cur = out.get(ing.id) ?? ing;
+    return cur.madeFrom ? cur.nutrition ?? null : nutOf(cur);
+  };
+  const solve = (id: string) => {
+    if (done.has(id) || visiting.has(id)) return;
+    const ing = out.get(id);
+    const recipe = ing?.madeFrom ? recipeById.get(ing.madeFrom) : undefined;
+    if (!ing || !recipe) { done.add(id); return; }
+    visiting.add(id);
+    for (const it of recipe.items) if (it.ingredientId && out.get(it.ingredientId)?.madeFrom) solve(it.ingredientId);
+    // 中身に輪がある（自分を使う・まだ計算中の材料を使う）ときは計算しない（保存してある値のまま）
+    const loop = recipe.items.some((it) => it.ingredientId && (visiting.has(it.ingredientId) || stale.has(it.ingredientId)));
+    visiting.delete(id);
+    if (loop) { stale.add(id); done.add(id); return; }
+    const { nutrition, missing } = madeFromNutrition(recipe.items, out, live);
+    out.set(id, { ...ing, nutrition, nutritionMissing: missing });
+    done.add(id);
+  };
+  for (const id of ingById.keys()) solve(id);
+  return out;
+}
