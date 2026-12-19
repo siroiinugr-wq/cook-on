@@ -3,7 +3,7 @@
 import { RECIPE_KEEP_ON_STAFF_SAVE } from "@shared/staffView";
 import { CREDIT_COST, LABEL_NAME_BATCH, POP_DRAFT_BATCH, RECIPE_CATEGORY_BATCH, type CreditAction } from "@shared/credits";
 import { sanitizePop } from "@shared/pop";
-import { HOMEMADE_CATEGORY, HOMEMADE_HINT } from "@shared/madeFrom";
+import { HOMEMADE_CATEGORY, HOMEMADE_HINT, madeFromChanged, madeFromPatch, usesIngredient } from "@shared/madeFrom";
 import { DEFAULT_TARGET_RATE } from "@shared/cost";
 import type { PackCtx } from "@shared/packaging";
 import { deriveRecipe, sanitizeRecipe } from "@shared/recipe";
@@ -49,7 +49,39 @@ export function demoWriteRecipe(recipeId: string | null, raw: unknown, note = ""
     ...input, ...keep, ...deriveRecipe(input, demoIngredientMap(), demoPackaging()), version: prev + 1, archived: false,
     updatedAt: now(), updatedBy: "demo-user", ...(note ? { changeNote: note } : {}),
   });
+  // 本番の writeRecipe と同じ：このレシピから作る自家製の材料に、値段・アレルゲン・成分を入れ直す
+  demoSyncMadeFrom([id]);
   return { recipeId: id, version: prev + 1 };
+}
+
+/** 材料の100gあたりの成分（本番の recipes/madeFrom.ts と同じ：材料に入れた値、無ければ結んだ共有の材料） */
+const demoNutOf = (ing: Ingredient) => ing.nutrition ?? (ing.globalRef ? (demoGet(`globalIngredients/${ing.globalRef}`)?.nutrition as Record<string, number> | undefined) : null) ?? null;
+
+/**
+ * 本番の syncMadeFrom（recipes/madeFrom.ts）と同じ：recipeIds のレシピから作る自家製の材料に値段・アレルゲン・成分を入れ直す。
+ * 書いた材料のトリガが、それを使うレシピをまた計算し直す（つながっていく）。同じ値なら書かないので止まる。
+ * 以前のデモはこれが無く、仕入れ値や仕込みを直しても自家製の材料の値段・成分が古いままだった（2026-12-19 検証）
+ */
+export function demoSyncMadeFrom(recipeIds: string[], onlyIngredient?: string) {
+  const ids = new Set(recipeIds.filter(Boolean));
+  if (!ids.size) return;
+  const byId = demoIngredientMap();
+  const recipes = demoListDocs(`${O}/recipes`);
+  const recipeIngredients = new Map(recipes.map((r) => [r.id, ((r.data.ingredientIds as string[] | undefined) ?? [])]));
+  const madeFromOf = new Map([...byId.values()].flatMap((i) => (i.madeFrom ? [[i.id, i.madeFrom] as const] : [])));
+  for (const ing of byId.values()) {
+    if (!ing.madeFrom || !ids.has(ing.madeFrom) || (onlyIngredient && ing.id !== onlyIngredient)) continue;
+    if (usesIngredient(ing.madeFrom, ing.id, recipeIngredients, madeFromOf)) continue;
+    const input = sanitizeRecipe(demoGet(`${O}/recipes/${ing.madeFrom}`));
+    if (typeof input === "string") continue;
+    // 前の書き込みのトリガで変わっているかもしれないので、材料は読み直す
+    const fresh = demoIngredientMap();
+    const cur = fresh.get(ing.id);
+    if (!cur) continue;
+    const { missing: _missing, ...patch } = madeFromPatch(input.items, fresh, demoNutOf);
+    if (!madeFromChanged(cur, patch)) continue;
+    demoWrite(`${O}/ingredients/${ing.id}`, { ...demoGet(`${O}/ingredients/${ing.id}`), ...patch });
+  }
 }
 
 /** 本番の runWithCredits と同じ順：足りなければ断る → 引く → 失敗したら返す */
@@ -204,8 +236,10 @@ function demoRecalc(uses: (r: Data) => boolean, cause: { id: string; name: strin
   const ingById = demoIngredientMap();
   const pack = demoPackaging();
   const target = Number((demoGet(O)?.settings as Data | undefined)?.targetCostRate) || DEFAULT_TARGET_RATE;
+  const done: string[] = [];
   for (const r of demoListDocs(`${O}/recipes`)) {
     if (!uses(r.data)) continue;
+    done.push(r.id);
     const input = sanitizeRecipe(r.data);
     if (typeof input === "string") continue;
     const derived = deriveRecipe(input, ingById, pack);
@@ -223,14 +257,20 @@ function demoRecalc(uses: (r: Data) => boolean, cause: { id: string; name: strin
       }, false);
     }
   }
+  // 本番の recalcRecipes と同じ：計算し直したレシピから作る自家製の材料にも入れ直す
+  demoSyncMadeFrom(done);
 }
 const has = (field: string, id: string) => (r: Data) => !!(r[field] as string[] | undefined)?.includes(id);
 
 // 材料の仕入れ値が変わったら、使っているレシピの原価を計算し直し、目標を超えたらアラート（recipes/costAlert.ts と同じ）
 onDemoWrite((path, before, after) => {
   const m = /^organizations\/demo\/ingredients\/([^/]+)$/.exec(path);
-  if (!m || !before || !after) return;
-  const keys = ["purchasePrice", "purchaseQty", "purchaseUnit", "gramsPerPiece", "gramsPerMl", "allergens"];
+  if (!m) return;
+  // 自家製の材料をレシピに結んだ（結び先を変えた）ら、そのレシピから値段・アレルゲン・成分を入れる（本番の onIngredientWritten と同じ）
+  if (after?.madeFrom && after.madeFrom !== before?.madeFrom) demoSyncMadeFrom([String(after.madeFrom)], m[1]);
+  if (!before || !after) return;
+  // 本番の WATCH と同じ項目（成分・結び先・自家製の中身の欠けが変わっても、使っているレシピと自家製の材料へつなぐ）
+  const keys = ["purchasePrice", "purchaseQty", "purchaseUnit", "gramsPerPiece", "gramsPerMl", "allergens", "allergensConfirmed", "nutrition", "globalRef", "nutritionMissing"];
   if (keys.every((k) => JSON.stringify(before[k] ?? null) === JSON.stringify(after[k] ?? null))) return;
   if (["purchasePrice", "purchaseQty", "purchaseUnit"].some((k) => before[k] !== after[k])) {
     demoWrite(`${path}/priceHistory/${rid()}`, {
