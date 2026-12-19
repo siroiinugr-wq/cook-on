@@ -1,0 +1,90 @@
+# main に入ったら本番へ出す（2026-12-19 MASA「GitHubから直接デプロイまで」）。
+#
+# PR をマージする（＝main に入る）と、テスト → 組み立て → 本番へ、までを GitHub の機械が行う。
+# Mac での git pull・npm run release は要らなくなる（手で出す方法もそのまま使える）。
+# 説明だけの変更（.md・docs/）では動かない。急ぐときや出し直しは Actions タブから手で起動できる。
+# 初回の準備と困ったときは docs/release.md。
+name: 本番に出す
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - ".github/pull_request_template.md"
+  workflow_dispatch:
+
+# 続けてマージしても、前の公開が終わってから次を出す（途中で止めると関数が半分だけ新しくなる）
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
+
+      - name: 部品を入れる（画面）
+        run: npm ci
+
+      - name: 部品を入れる（サーバー）
+        run: npm ci --prefix functions
+
+      # 画面の接続設定は Mac の .env.local にだけある。無いまま組み立てると本番が「デモモード」になる。
+      # Mac の中身を Secrets に預けて、同じものを書き出す（scripts/check-env.mjs がもう一度確かめる）
+      - name: 接続設定（Mac の .env.local・functions/.env と同じもの）を用意する
+        env:
+          APP_ENV: ${{ secrets.APP_ENV }}
+          FUNCTIONS_ENV: ${{ secrets.FUNCTIONS_ENV }}
+        run: |
+          if [ -z "$APP_ENV" ]; then
+            echo "::error::GitHub の Secrets に APP_ENV がありません（docs/release.md の「初回だけの準備」の 3）"
+            exit 1
+          fi
+          printf '%s\n' "$APP_ENV" > .env.local
+          if [ -n "$FUNCTIONS_ENV" ]; then
+            printf '%s\n' "$FUNCTIONS_ENV" > functions/.env
+          else
+            echo "::warning::FUNCTIONS_ENV がありません。STAFF_EMAILS は空（運営スタッフなし）で出ます"
+          fi
+
+      - name: テスト
+        run: npm test
+
+      - name: サーバーを組み立てる（型の確認）
+        run: npm --prefix functions run build
+
+      - name: 画面を組み立てる（本番とお試し版）
+        run: npm run build
+
+      - name: Firebase にログインする
+        uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      # npm run release と同じ中身（画面・お試し版・関数・ルール・索引・Storage）。
+      # --non-interactive なので、関数の削除が要る場面では黙って消さずに止まる。消すときは Mac から出す
+      - name: 本番へ出す
+        run: npx firebase deploy --project cook-on-plaz --non-interactive
+
+      - name: 結果
+        if: success()
+        run: |
+          {
+            echo "### 本番に出しました"
+            echo "- 版：\`$(git rev-parse --short HEAD)\`"
+            echo "- https://cook.iwakuni-design.com （開いたままの画面には「読み込み直す」が出ます）"
+          } >> "$GITHUB_STEP_SUMMARY"
