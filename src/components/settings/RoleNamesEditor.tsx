@@ -21,7 +21,8 @@ export function RoleNamesEditor({ orgId }: { orgId: string }) {
     setMsg("");
     const clean = Object.fromEntries(Object.entries(names).map(([k, v]) => [k, (v ?? "").trim()]).filter(([, v]) => v)) as RoleNames;
     try {
-      await saveDoc(`organizations/${orgId}`, { settings: { ...org.settings, roleNames: clean } });
+      // 消した呼び方が残らないよう settings を丸ごと置き換える（中のマップは merge だとキーが残る）
+      await saveDoc(`organizations/${orgId}`, { settings: { ...org.settings, roleNames: clean } }, { replace: true });
       setMsg("保存しました。");
     } catch (e) {
       setMsg(errorText(e));

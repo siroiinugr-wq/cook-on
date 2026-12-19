@@ -105,7 +105,8 @@ export function IngredientSheet({ orgId, uid, ing, usedIn, usedBy = [], recipes 
           return { nutrition, nutritionSource: aiKept ? ("ai" as const) : null, ...(ing?.madeFrom ? { nutritionMissing: null } : {}) };
         })() : {}),
       };
-      if (ing) await saveDoc(`organizations/${orgId}/ingredients/${ing.id}`, data);
+      // 栄養成分などのマップは画面が中身を全部持っているので丸ごと置き換える（消した欄が古い値で残らないように）
+      if (ing) await saveDoc(`organizations/${orgId}/ingredients/${ing.id}`, data, { replace: true });
       else await createIngredient(orgId, uid, data);
       pass();
       onClose();

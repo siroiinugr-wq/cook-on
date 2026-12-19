@@ -121,9 +121,21 @@ export function demoWrite(path: string, after: Doc | null, runTriggers = true) {
   notify();
 }
 
-export async function demoSet(path: string, d: Doc, merge: boolean, stamp = true) {
+/**
+ * 本番の setDoc と同じ足し方：merge は中のマップ（nutrition など）もキーごとに足す（消したキーは残る）。
+ * replace は渡した項目を丸ごと置き換える（本番の mergeFields）。以前のデモは一番上だけ足していて、本番との違いに気づけなかった
+ */
+export async function demoSet(path: string, d: Doc, merge: boolean, stamp = true, replace = false) {
   const cur = merge ? demoGet(path) ?? {} : {};
-  demoWrite(path, { ...cur, ...d, ...(stamp ? { updatedAt: now() } : {}) });
+  const next = replace || !merge ? { ...cur, ...d } : deepMerge(cur, d);
+  demoWrite(path, { ...next, ...(stamp ? { updatedAt: now() } : {}) });
+}
+
+const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
+function deepMerge(cur: Record<string, unknown>, d: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...cur };
+  for (const [k, v] of Object.entries(d)) out[k] = isMap(v) && isMap(out[k]) ? deepMerge(out[k] as Record<string, unknown>, v) : v;
+  return out;
 }
 
 export async function demoUpdate(path: string, d: Doc) {
