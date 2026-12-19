@@ -80,20 +80,35 @@ describe("自家製の材料：成分と名前の一部", () => {
       ["b", { id: "b", name: "砂糖", purchasePrice: null, purchaseQty: 1, purchaseUnit: "g", allergens: [], globalRef: "g_b" }],
       ["c", { id: "c", name: "塩", purchasePrice: null, purchaseQty: 1, purchaseUnit: "g", allergens: [] }],
     ]);
-    const nut: Record<string, Record<string, number>> = { g_a: { kcal: 700, fat: 80 }, g_b: { kcal: 400 } };
+    const nut: Record<string, Record<string, number>> = {
+      g_a: { kcal: 700, protein: 0.6, fat: 80, carbohydrate: 0.2, salt: 0 }, g_b: { kcal: 400, protein: 0, fat: 0, carbohydrate: 100, salt: 0 },
+    };
     const r = madeFromNutrition([
       { ingredientId: "a", name: "バター", qty: 100, unit: "g" },
       { ingredientId: "b", name: "砂糖", qty: 100, unit: "g" },
       { ingredientId: "c", name: "塩", qty: 0, unit: "適量" },
     ], ings, (i) => (i.globalRef ? nut[i.globalRef] : null));
     expect(r.missing).toBe(0);
-    expect(r.nutrition).toEqual({ kcal: 550, fat: 40 });
+    expect(r.nutrition).toEqual({ kcal: 550, protein: 0.3, fat: 40, carbohydrate: 50.1, salt: 0 });
     const r2 = madeFromNutrition([
       { ingredientId: "a", name: "バター", qty: 100, unit: "g" },
       { ingredientId: "c", name: "塩", qty: 100, unit: "g" },
     ], ings, (i) => (i.globalRef ? nut[i.globalRef] : null));
     expect(r2.missing).toBe(1);
     expect(r2.nutrition?.kcal).toBe(350);
+  });
+  it("熱量だけ・一部だけの材料は「欠け」に数える（ラベルに0gを刷らない。2026-12-19）", async () => {
+    const { madeFromNutrition } = await import("./madeFrom");
+    const ings = new Map<string, Ingredient>([
+      ["p", { id: "p", name: "粉", purchasePrice: null, purchaseQty: 1, purchaseUnit: "g", allergens: [], nutrition: { kcal: 350 } }],
+      ["z", { id: "z", name: "水", purchasePrice: null, purchaseQty: 1, purchaseUnit: "g", allergens: [], nutrition: { kcal: 0, protein: 0, fat: 0, carbohydrate: 0, salt: 0 } }],
+    ]);
+    const r = madeFromNutrition([{ ingredientId: "p", name: "粉", qty: 100, unit: "g" }, { ingredientId: "z", name: "水", qty: 100, unit: "g" }], ings, (i) => i.nutrition);
+    expect(r.missing).toBe(1);
+    expect(r.nutrition?.kcal).toBe(175);
+    // 明示した 0 だけの材料（水）はそろっている
+    const w = madeFromNutrition([{ ingredientId: "z", name: "水", qty: 100, unit: "g" }], ings, (i) => i.nutrition);
+    expect(w.missing).toBe(0);
   });
   it("成分を渡したときだけ patch に入る", () => {
     const ings = new Map<string, Ingredient>();

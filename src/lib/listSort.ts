@@ -1,5 +1,5 @@
 // 一覧（レシピ・材料）の並べ替えと「栄養成分が足りない」の見分け。並べ方は端末ごとに覚える（localStorage）
-import { recipeNutrition, type NutritionOf } from "@shared/nutrition";
+import { ingredientNutritionGap, recipeNutrition, type NutritionOf } from "@shared/nutrition";
 import type { Ingredient, Recipe } from "@shared/types";
 
 export type RecipeSort = "group" | "new" | "updated" | "name" | "rate";
@@ -50,10 +50,9 @@ export function sortIngredients(list: Ingredient[], sort: IngredientSort, usedIn
   return xs.sort(byName);
 }
 
-/** 材料の栄養成分が分からない（成分表にも結んでおらず、袋の値も入っていない） */
+/** 材料の栄養成分がそろっていない（成分表にも袋の値にも、ラベルの5項目のどれかが無い。自家製は中身に欠けがある）。判定は shared/nutrition.ts の1か所 */
 export function lacksNutrition(ing: Ingredient, nutOf: NutritionOf): boolean {
-  const n = nutOf(ing);
-  return !n || typeof n.kcal !== "number";
+  return ingredientNutritionGap(ing, nutOf) !== null;
 }
 
 /** 栄養成分が出せない材料の行があるレシピ（ラベルの栄養成分表示が出ないもの）→ その数 */

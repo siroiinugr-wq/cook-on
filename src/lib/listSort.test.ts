@@ -47,10 +47,19 @@ describe("栄養成分が足りない", () => {
   const flour = ing("f", "薄力粉", { purchaseUnit: "g" });
   const choco = ing("c", "チョコ");
   const byId = new Map([[flour.id, flour], [choco.id, choco]]);
-  const nutOf = (i: Ingredient) => (i.id === "f" ? { kcal: 349 } : null);
+  const nutOf = (i: Ingredient) => (i.id === "f" ? { kcal: 349, protein: 8.3, fat: 1.5, carbohydrate: 75.8, salt: 0 } : null);
   it("材料：成分が無い・熱量が無いもの", () => {
     expect(lacksNutrition(flour, nutOf)).toBe(false);
     expect(lacksNutrition(choco, nutOf)).toBe(true);
+  });
+  it("材料：熱量だけ・1項目だけ空も「足りない」（明示した0はそろっている）", () => {
+    expect(lacksNutrition(flour, () => ({ kcal: 350 }))).toBe(true);
+    expect(lacksNutrition(flour, () => ({ kcal: 350, protein: 10, fat: 2, carbohydrate: 73 }))).toBe(true);
+    expect(lacksNutrition(flour, () => ({ kcal: 0, protein: 0, fat: 0, carbohydrate: 0, salt: 0 }))).toBe(false);
+  });
+  it("材料：自家製で中身に欠けがあれば「足りない」", () => {
+    const made = { ...flour, madeFrom: "r1", nutritionMissing: 1 } as Ingredient;
+    expect(lacksNutrition(made, nutOf)).toBe(true);
   });
   it("レシピ：成分の分からない行の数", () => {
     const ok = r("ok", "クッキー", { items: [{ name: "薄力粉", qty: 100, unit: "g", ingredientId: "f" }] as Recipe["items"] });

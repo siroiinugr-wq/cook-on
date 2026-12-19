@@ -11,22 +11,51 @@ export const LABEL_NUTRIENT_NAMES: Record<NutrientKey, string> = { kcal: "熱量
 export type NutritionOf = (ing: Ingredient) => Record<string, number> | null | undefined;
 
 export interface RecipeNutrition {
-  /** 1個あたり（個数が無いレシピは全量） */
+  /** 1個あたり（個数が無いレシピは全量）。unknownKeys の項目は分かる材料だけの足し算（少なく出る） */
   perPiece: Record<NutrientKey, number> | null;
   /** 100gあたり */
   per100: Record<NutrientKey, number> | null;
   /** 1個の重さ(g)。レシピに入れた値、無ければ材料の合計÷個数 */
   gramsPerPiece: number | null;
-  /** 成分か重さが分からず、0 として数えた材料の名前 */
+  /** 成分か重さが分からない材料の名前（1つでもあればラベルに出さない） */
   missing: string[];
   /** そのうち、お店の材料に結んであるもの（材料の編集で成分を入れられる）。自家製の材料は作るレシピ recipeId（中身を直す） */
-  missingIngs: { id: string; name: string; recipeId?: string }[];
+  missingIngs: MissingNutrition[];
+  /** どれかの材料で値が分からない項目（画面では「—」にする。0として出さない） */
+  unknownKeys: NutrientKey[];
   /** AIがネットで調べた成分を使っている材料の名前（画面で「AI推定」と出す） */
   aiNames: string[];
 }
 
+/** 成分が足りない材料1つ。reason：weight＝重さに直せない／none＝成分が1つも無い／part＝一部の項目が空（lack）／inner＝自家製の中身に欠け */
+export interface MissingNutrition { id: string; name: string; recipeId?: string; /** レシピの行の名前（材料の名前と違うことがある） */ item?: string; reason: "weight" | "none" | "part" | "inner"; lack?: NutrientKey[] }
+
+const okNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
+
+/**
+ * 100gあたりの成分のうち、分からない項目（ラベルの5項目）。空・数でない・マイナスは分からないとみなす。
+ * 明示した 0 は分かっている値（食塩 0g など）。熱量だけ入っていても、ほかの4つが空ならそろっていない（以前はそろったことにして0gを刷った。2026-12-19）
+ */
+export function missingNutrients(n: Record<string, unknown> | null | undefined): NutrientKey[] {
+  return LABEL_NUTRIENTS.filter((k) => !okNum(n?.[k]));
+}
+/** 5項目がすべて分かっているか */
+export const nutritionComplete = (n: Record<string, unknown> | null | undefined) => missingNutrients(n).length === 0;
+/** 1項目でも分かっているか */
+export const hasAnyNutrient = (n: Record<string, unknown> | null | undefined) => missingNutrients(n).length < LABEL_NUTRIENTS.length;
+
 /** 材料の成分が「そろっている」か。自家製の材料は、中身に成分の分からない行が残っていればそろっていない（0として足した少ない値なので） */
-const incomplete = (ing: Ingredient | undefined) => !!ing?.madeFrom && (ing.nutritionMissing ?? 0) > 0;
+const innerMissing = (ing: Ingredient | undefined) => !!ing?.madeFrom && (ing.nutritionMissing ?? 0) > 0;
+
+/** 材料1つの成分の足りなさ（無ければ null）。レシピの行・材料の一覧・ラベルで同じ判定を使う */
+export function ingredientNutritionGap(ing: Ingredient, nutOf: NutritionOf): Pick<MissingNutrition, "reason" | "lack"> | null {
+  const n = nutOf(ing);
+  const lack = missingNutrients(n);
+  if (lack.length === LABEL_NUTRIENTS.length) return { reason: "none", lack };
+  if (lack.length) return { reason: "part", lack };
+  if (innerMissing(ing)) return { reason: "inner" };
+  return null;
+}
 
 export function recipeNutrition(
   items: RecipeItem[], ingById: Map<string, Ingredient>, nutOf: NutritionOf,
@@ -34,31 +63,49 @@ export function recipeNutrition(
 ): RecipeNutrition {
   const sum = Object.fromEntries(LABEL_NUTRIENTS.map((k) => [k, 0])) as Record<NutrientKey, number>;
   const missing: string[] = [];
-  const missingIngs: RecipeNutrition["missingIngs"] = [];
+  const missingIngs: MissingNutrition[] = [];
+  const unknown = new Set<NutrientKey>();
   const aiNames: string[] = [];
   let grams = 0;
   let known = 0;
+  const miss = (name: string, ing: Ingredient | undefined, gap: Pick<MissingNutrition, "reason" | "lack">) => {
+    if (!missing.includes(name)) missing.push(name);
+    if (ing && !missingIngs.some((m) => m.id === ing.id)) missingIngs.push({ id: ing.id, name: ing.name, ...(ing.madeFrom ? { recipeId: ing.madeFrom } : {}), item: name, ...gap });
+  };
   for (const it of items) {
     if (!it.name.trim() || it.unit === "適量") continue;
     const ing = it.ingredientId ? ingById.get(it.ingredientId) : undefined;
     const g = toGrams(it.qty, it.unit, ing ?? {});
-    const n = ing ? nutOf(ing) : null;
     if (g !== null && g > 0) grams += g;
-    if (g === null || g <= 0 || !n || typeof n.kcal !== "number" || incomplete(ing)) {
-      if (!missing.includes(it.name)) missing.push(it.name);
-      if (ing && !missingIngs.some((m) => m.id === ing.id)) missingIngs.push({ id: ing.id, name: ing.name, ...(ing.madeFrom ? { recipeId: ing.madeFrom } : {}) });
-      // 中身が一部欠けている自家製の材料は、画面の目安には入れる（missing にあるのでラベルには出ない）
-      if (g === null || g <= 0 || !n || typeof n.kcal !== "number") continue;
+    if (!ing) { miss(it.name, undefined, { reason: "none" }); LABEL_NUTRIENTS.forEach((k) => unknown.add(k)); continue; }
+    if (g === null || g <= 0) { miss(it.name, ing, { reason: "weight" }); LABEL_NUTRIENTS.forEach((k) => unknown.add(k)); continue; }
+    const gap = ingredientNutritionGap(ing, nutOf);
+    if (gap) {
+      miss(it.name, ing, gap);
+      // 分からない項目は「—」。分かる項目だけ画面の目安に入れる（missing にあるのでラベルには出ない）
+      for (const k of gap.lack ?? []) unknown.add(k);
+      if (gap.reason === "none") continue;
     }
+    const n = nutOf(ing)!;
     known += 1;
-    if (ing?.nutritionSource === "ai" && !ing.madeFrom && !aiNames.includes(ing.name)) aiNames.push(ing.name);
-    for (const k of LABEL_NUTRIENTS) if (typeof n[k] === "number" && Number.isFinite(n[k])) sum[k] += (n[k] * g) / 100;
+    if (ing.nutritionSource === "ai" && !ing.madeFrom && !aiNames.includes(ing.name)) aiNames.push(ing.name);
+    for (const k of LABEL_NUTRIENTS) if (okNum(n[k])) sum[k] += (n[k] * g) / 100;
   }
+  const unknownKeys = LABEL_NUTRIENTS.filter((k) => unknown.has(k));
   const pieces = y.pieces && y.pieces > 0 ? y.pieces : 1;
   const gpp = y.gramsPerPiece && y.gramsPerPiece > 0 ? y.gramsPerPiece : grams > 0 ? grams / pieces : null;
-  if (!known) return { perPiece: null, per100: null, gramsPerPiece: gpp, missing, missingIngs, aiNames };
+  if (!known) return { perPiece: null, per100: null, gramsPerPiece: gpp, missing, missingIngs, unknownKeys, aiNames };
   const map = (f: (v: number) => number) => Object.fromEntries(LABEL_NUTRIENTS.map((k) => [k, f(sum[k])])) as Record<NutrientKey, number>;
-  return { perPiece: map((v) => v / pieces), per100: gpp ? map((v) => (v / pieces / gpp) * 100) : null, gramsPerPiece: gpp, missing, missingIngs, aiNames };
+  return { perPiece: map((v) => v / pieces), per100: gpp ? map((v) => (v / pieces / gpp) * 100) : null, gramsPerPiece: gpp, missing, missingIngs, unknownKeys, aiNames };
+}
+
+/** 足りない理由を短く（「重さ不明」「栄養 4項目未入力」など）。分量表・ラベル・栄養の欄で共通 */
+export function nutritionGapText(m: Pick<MissingNutrition, "reason" | "lack">): string {
+  if (m.reason === "weight") return "重さ不明";
+  if (m.reason === "inner") return "中身に成分不明";
+  if (m.reason === "none") return "栄養 未入力";
+  const lack = m.lack ?? [];
+  return lack.length <= 2 ? `${lack.map((k) => LABEL_NUTRIENT_NAMES[k]).join("・")} 未入力` : `栄養 ${lack.length}項目未入力`;
 }
 
 /** 表示の丸め：熱量は整数、ほかは小数1桁（食塩相当量は1g未満なら2桁） */
@@ -77,7 +124,7 @@ export type NutritionBasis = "100g" | "piece";
  * 成分の分からない材料が1つでもあれば出さない（少なく出た値をラベルに刷らせない）
  */
 export function nutritionLabelText(n: RecipeNutrition, basis: NutritionBasis = "100g"): string | null {
-  if (!n.perPiece || n.missing.length) return null;
+  if (!n.perPiece || n.missing.length || n.unknownKeys.length) return null;
   const use100 = basis === "100g" && !!n.per100;
   const vals = use100 ? n.per100! : n.perPiece;
   const unit = use100 ? "100g当たり" : n.gramsPerPiece ? `1個（${Math.round(n.gramsPerPiece)}g）当たり` : "1個当たり";
@@ -103,8 +150,7 @@ export function nutritionLeaves(
         if (r && !seenRecipe.has(ing.madeFrom)) { seenRecipe.add(ing.madeFrom); walk(r.items); }
         continue;
       }
-      const n = nutOf(ing);
-      if ((!n || typeof n.kcal !== "number") && !out.some((o) => o.id === ing.id)) out.push({ id: ing.id, name: ing.name });
+      if (!nutritionComplete(nutOf(ing)) && !out.some((o) => o.id === ing.id)) out.push({ id: ing.id, name: ing.name });
     }
   };
   walk(items);

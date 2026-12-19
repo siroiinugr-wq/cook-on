@@ -8,6 +8,7 @@ import { onDocumentWritten } from "firebase-functions/v2/firestore";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { ALLERGENS, sortAllergens, type AllergenId } from "../shared/allergens";
 import { buildSuggestion, suggestionRefPrice } from "../shared/suggest";
+import { nutritionComplete } from "../shared/nutrition";
 import type { GlobalIngredient, GlobalSuggestion, Ingredient } from "../shared/types";
 import { isUnit, type Unit } from "../shared/units";
 import { costYen, GEMINI_API_KEY, GEMINI_MODEL, REGION } from "../ai/config";
@@ -155,7 +156,7 @@ export const reviewSuggestion = onCall({ region: REGION }, async (req) => {
   const allergens = d.allergens === null ? null : sortAllergens((Array.isArray(d.allergens) ? d.allergens : s.allergens ?? []).filter((a): a is AllergenId => ALLERGENS.some((x) => x.id === a)));
   const refPrice = d.usePrice ? suggestionRefPrice(s, month()) : null;
   // 栄養成分は、共有の材料にまだ成分が無いときだけ入れる（成分表の値は上書きしない）
-  const nutrition = d.useNutrition && s.nutrition && typeof s.nutrition.kcal === "number" ? s.nutrition : null;
+  const nutrition = d.useNutrition && s.nutrition && nutritionComplete(s.nutrition) ? s.nutrition : null;
 
   let globalId = s.globalId;
   if (s.kind === "new") {
@@ -178,7 +179,7 @@ export const reviewSuggestion = onCall({ region: REGION }, async (req) => {
       aliases: [...new Set([...(g.aliases ?? []), ...aliases])].filter((a) => a !== g.name).slice(0, 50),
       ...(allergens ? { allergens } : {}),
       ...(refPrice ? { refPrice } : {}),
-      ...(nutrition && !g.nutrition?.kcal ? { nutrition, nutritionSource: "ai" } : {}),
+      ...(nutrition && !nutritionComplete(g.nutrition) ? { nutrition: { ...nutrition, ...(g.nutrition ?? {}) }, nutritionSource: "ai" } : {}),
       updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
   }
