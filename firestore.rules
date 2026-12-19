@@ -144,6 +144,15 @@ service cloud.firestore {
         allow delete: if canEdit(orgId);
       }
 
+      // 未入力のお知らせ（作り方・売価など）を「解除」した印。レシピごとに、解除した項目の名前だけ（hooks/useNotices.ts）
+      match /noticeDismiss/{recipeId} {
+        allow read: if isMember(orgId);
+        allow create, update: if canEdit(orgId)
+          && request.resource.data.keys().hasOnly(['kinds', 'updatedAt', 'by'])
+          && request.resource.data.kinds is list && request.resource.data.kinds.size() <= 12;
+        allow delete: if canEdit(orgId);
+      }
+
       // よく使う店頭のポップのセット（品・枚数・直した品名と値段・見た目・用紙。/pops で呼び出す）
       match /popSets/{id} {
         allow read: if isMember(orgId);

@@ -12,7 +12,8 @@ export function AlertList({ orgId, canEdit }: { orgId: string; canEdit: boolean 
   if (!list.length) return null;
   return (
     <section className="space-y-2 rounded-2xl border border-ng/30 bg-ng-soft p-3">
-      <p className="flex items-center gap-1 text-sm font-bold text-ng-strong"><Icon name="alert" className="h-4 w-4" />値上がりで目標の原価率を超えたレシピ</p>
+      <p className="flex items-center gap-1 text-sm font-bold text-ng-strong"><Icon name="alert" className="h-4 w-4" /><span className="flex-1">値上がりで目標の原価率を超えたレシピ</span>
+        <Link to="/todo#notices" className="text-xs font-normal underline">まとめて確認する</Link></p>
       {list.map((a) => (
         <div key={a.id} className="flex items-center gap-2 rounded-xl bg-paper p-2.5 text-sm">
           <Link to={`/recipes/${a.recipeId}`} className="min-w-0 flex-1">

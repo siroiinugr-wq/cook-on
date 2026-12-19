@@ -1,4 +1,4 @@
-// やること・AI：いま片付けたいこと（お知らせ・届いたレシート・未確認のアレルゲン・空の仕入れ値）と、AIでできることの入口を1か所に。
+// やること・AI：いま片付けたいこと・お知らせ（未入力のあるレシピ・値上がり。まとめて解除できる）（お知らせ・届いたレシート・未確認のアレルゲン・空の仕入れ値）と、AIでできることの入口を1か所に。
 // どの入口もほかの画面からも行ける（複数の道から同じ場所へ）。ここは「迷ったらまずここ」の画面
 import { Link } from "react-router-dom";
 import { CREDIT_COST, type CreditAction } from "@shared/credits";
@@ -9,6 +9,8 @@ import { Icon, type IconName } from "../components/common/Icon";
 import { creditText } from "../components/common/CreditBadge";
 import { ui } from "../components/common/ui";
 import { CREDIT_PER } from "../lib/creditPer";
+import { NoticeList } from "../components/todo/NoticeList";
+import { useHashScroll } from "../hooks/useHashScroll";
 
 const TONE: Record<Todo["tone"], string> = {
   ng: "border-ng/30 bg-ng-soft text-ng-strong",
@@ -36,21 +38,26 @@ export function TodoPage() {
   // スタッフには、許可されたAIのうち値段に関わらないものだけ。データの整理（/tidy）はオーナー・管理者だけ
   const ai = AI.filter((a) => canRun(a.action) && (seeMoney || !a.to.startsWith("/tidy")));
   const todo = useTodo();
+  useHashScroll(!todo.notices.loading);
+  // 値上がりは下の「お知らせ」に並べる（まとめて確認済みにできるように）
+  const now = todo.list.filter((t) => t.key !== "alerts");
   return (
     <div className="space-y-5 pb-6">
       <PageHead title="やること・AI" />
 
       <section className="space-y-2">
         <h2 className="text-sm font-bold text-ink-soft">いまやること</h2>
-        {todo.loading ? <p className="text-sm text-muted">読み込み中…</p> : !todo.list.length ? (
+        {todo.loading ? <p className="text-sm text-muted">読み込み中…</p> : !now.length ? (
           <p className={`${ui.card} flex items-center gap-2 text-sm`}><span className="text-ok"><Icon name="check" /></span>今は片付けることはありません。</p>
-        ) : todo.list.map((t) => (
+        ) : now.map((t) => (
           <Link key={t.key} to={t.to} className={`flex items-center gap-3 rounded-2xl border p-3 ${TONE[t.tone]}`}>
             <span className="min-w-0 flex-1"><b className="block text-sm">{t.title}</b><span className="block text-xs opacity-80">{t.sub}</span></span>
             <Icon name="chevron" className="h-4 w-4 shrink-0" />
           </Link>
         ))}
       </section>
+
+      <NoticeList notices={todo.notices} />
 
       {canAi && ai.length > 0 && (
         <section className="space-y-2">
@@ -78,6 +85,7 @@ export function TodoPage() {
         <section className="space-y-2">
           <h2 className="text-sm font-bold text-ink-soft">無料で整える</h2>
           <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-paper">
+            <Row to="/guide" icon="signpost" title="ナビ（何をするか選んで進む）" sub="入れる・作る・確かめる・設定するを、選んでいくと使う画面へ" />
             {seeMoney && <Row to="/tidy" icon="sparkle" title="データの整理" sub="アレルゲン・仕入れ値・何個分・名前・表記ゆれを上から順に" />}
             <Row to="/recipes/new" icon="plus" title="新しいレシピを作る" sub="分類から似たレシピをコピーして始められます" />
             {seeMoney && <Row to="/packaging" icon="tag" title="包装資材とセット" sub="袋・脱酸素剤の値段を1個あたりの原価に" />}
