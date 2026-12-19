@@ -119,13 +119,13 @@ export function LoginPage() {
 
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="メールアドレス" autoComplete="email" className={input} />
           {mode !== "reset" && (
-            <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="パスワード"
+            <PasswordInput key={`p-${mode}`} value={pass} onChange={setPass} placeholder="パスワード" name="パスワード"
               autoComplete={mode === "up" ? "new-password" : "current-password"} className={input}
-              onKeyDown={(e) => e.key === "Enter" && mode === "in" && canSubmit && submit()} />
+              onEnter={() => mode === "in" && canSubmit && submit()} />
           )}
           {mode === "up" && (
             <>
-              <input type="password" value={pass2} onChange={(e) => setPass2(e.target.value)} placeholder="パスワード（確認）" autoComplete="new-password" className={input} />
+              <PasswordInput key={`p2-${mode}`} value={pass2} onChange={setPass2} placeholder="パスワード（確認）" name="確認用のパスワード" autoComplete="new-password" className={input} />
               <ul className="space-y-1 rounded-xl bg-sand p-3 text-xs text-muted">
                 {RULES.map((r) => (
                   <li key={r.label} className={`flex items-center gap-1 ${r.ok(pass) ? "text-ok" : ""}`}>
@@ -155,6 +155,32 @@ export function LoginPage() {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * パスワードの欄。右端の目のボタンで、この欄だけ見える／隠すを切り替える（スマホで打ち間違いを確かめる。2026-12-19 MASA）。
+ * 初めは隠す。画面（ログイン・新規登録）を切り替えると key で作り直して隠れた状態に戻る。
+ * ボタンは type="button"（送信しない）。切り替えても値とカーソルの位置はそのまま（同じ input の type だけ変える）
+ */
+function PasswordInput({ value, onChange, placeholder, name, autoComplete, className, onEnter }: {
+  value: string; onChange: (v: string) => void; placeholder: string; name: string; autoComplete: string; className: string; onEnter?: () => void;
+}) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <input type={show ? "text" : "password"} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={name}
+        autoComplete={autoComplete} autoCapitalize="none" autoCorrect="off" spellCheck={false} className={`${className} pr-12`}
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) onEnter?.(); }} />
+      <button type="button" onClick={() => setShow((v) => !v)} aria-pressed={show} aria-label={`${name}を${show ? "隠す" : "表示する"}`}
+        onMouseDown={(e) => e.preventDefault()} // 押してもカーソルが欄から外れないように
+        className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-xl text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-clay">
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" />
+          {show && <path d="M4 4l16 16" />}
+        </svg>
+      </button>
     </div>
   );
 }
