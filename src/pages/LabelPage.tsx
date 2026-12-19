@@ -9,7 +9,7 @@ import { useIngredients } from "../hooks/useIngredients";
 import { useRecipe } from "../hooks/useRecipe";
 import { useCol } from "../hooks/useData";
 import { call } from "../lib/store";
-import { buildRecipeLabel, labelData, labelInfoFor, textOutdated } from "../lib/labelBuild";
+import { buildRecipeLabel, labelData, labelInfoFor, nutritionBlocked, nutritionOmitted, textOutdated } from "../lib/labelBuild";
 import { Icon } from "../components/common/Icon";
 import { ui } from "../components/common/ui";
 import { LabelSheet, PaperPicker, PrintGrid, sheetSlots, usePrintAdjust, usePrinting } from "../components/label/LabelSheet";
@@ -72,8 +72,10 @@ export function LabelPage() {
   if (loading || !info || !built) return <p className="p-10 text-center text-muted">{loading ? "読み込み中…" : "レシピが見つかりません。"}</p>;
   const set = (p: Partial<LabelInfo>) => setInfo((cur) => (cur ? { ...cur, ...p } : cur));
   const missing = labelMissing(info);
-  const blocked = missing.length > 0 || built.unconfirmed.length > 0 || built.unlinked.length > 0;
   const nutText = nut ? nutritionLabelText(nut, org.settings.labelNutritionBasis) : null;
+  // 栄養成分表示を「入れる」ラベルは、5項目がそろうまで印刷させない（2026-12-19 MASA）
+  const nutBlock = nutritionBlocked(info, nutText);
+  const blocked = missing.length > 0 || built.unconfirmed.length > 0 || built.unlinked.length > 0 || nutBlock;
   const data = labelData(info, { ...built, nutritionText: nutText }, made);
   const outdated = textOutdated(info, built.ingredientsText);
   const fit = fitLabel(data, paper.w, paper.h);
@@ -114,6 +116,17 @@ export function LabelPage() {
             <p>{built.unconfirmed.join("、")}</p>
             {seeMoney && <Link to="/tidy#allergen" className="underline">データの整理で、アレルゲンをまとめて確かめる</Link>}
           </div>
+        )}
+        {nutBlock && (
+          <p className="rounded-xl bg-ng/10 p-3 text-sm text-ng">
+            栄養成分表示を入れる設定ですが、成分の分からない材料があります。そろうまで印刷できません（下の「栄養成分表示」の欄で足りない材料を直せます）。
+            この商品が表示を省略できる場合だけ、チェックを外してください。
+          </p>
+        )}
+        {nutritionOmitted(info) && (
+          <p className="rounded-xl bg-warn-soft p-3 text-sm text-warn-strong">
+            栄養成分表示を入れない設定です。省略できるのは小規模事業者などの場合だけです（<Link to="/settings#store" className="underline">設定の「お店」</Link>に条件があります）。
+          </p>
         )}
         {missing.length > 0 && (
           <p className="rounded-xl bg-ng/10 p-3 text-sm text-ng">ラベルに必要な項目が空です：{missing.join("・")}。下の欄か、<Link to="/settings#store" className="underline">設定の「お店・ラベル」</Link>で入れてください。</p>
@@ -160,11 +173,10 @@ export function LabelPage() {
             </p>
           )}
           <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-clay" disabled={!nutText} checked={!!info.nutrition && !!nutText} onChange={(e) => set({ nutrition: e.target.checked })} />
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-clay" checked={!!info.nutrition} onChange={(e) => set({ nutrition: e.target.checked })} />
             <span>栄養成分表示（熱量・たんぱく質・脂質・炭水化物・食塩相当量）を入れる
               <span className="block text-xs text-muted">
-                {nutText ? `材料の成分表から計算した推定値です。${nut?.aiNames.length ? `${nut.aiNames.join("・")}はAIがネットで調べた値（AI推定）を使っています。` : ""}` : "成分の分からない材料があるので、まだ入れられません（少ない値を刷らないため）。"}
-                {!info.nutrition && <span className="block">省略できるのは小規模事業者などの場合だけです（<Link to="/settings#store" className="underline">設定の「お店」</Link>に条件があります）。</span>}
+                {nutText ? `材料の成分表から計算した推定値です。${nut?.aiNames.length ? `${nut.aiNames.join("・")}はAIがネットで調べた値（AI推定）を使っています。` : ""}` : "成分の分からない材料があるので、まだ入れられません（少ない値を刷らないため）。入れる設定のままだと印刷できません。"}
               </span>
             </span>
           </label>

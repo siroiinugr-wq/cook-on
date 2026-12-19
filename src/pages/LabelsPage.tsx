@@ -13,7 +13,7 @@ import { useCol } from "../hooks/useData";
 import { toMatchKey } from "@shared/matchKey";
 import { newId, removeDoc, saveDoc } from "../lib/store";
 import { SaveBar, sameValue, useUnsaved } from "../components/common/Unsaved";
-import { buildRecipeLabel, labelData, labelInfoFor, type BuiltLabel, type LabelData } from "../lib/labelBuild";
+import { buildRecipeLabel, labelData, labelInfoFor, nutritionBlocked, nutritionOmitted, type BuiltLabel, type LabelData } from "../lib/labelBuild";
 import { PageHead } from "../components/common/Layout";
 import { Icon } from "../components/common/Icon";
 import { ui } from "../components/common/ui";
@@ -71,13 +71,13 @@ export function LabelsPage() {
   const items = useMemo(() => rows.flatMap((row, at) => {
     if (row.free) {
       const problems = row.free.name.trim() && row.free.text.trim() ? [] : ["品目の名前と原材料を入れてください"];
-      return [{ at, row, name: row.free.name.trim(), text: row.free.text.trim(), content: row.content, info: null as LabelInfo | null, recipe: null as Recipe | null, built: null as BuiltLabel | null, problems }];
+      return [{ at, row, name: row.free.name.trim(), text: row.free.text.trim(), content: row.content, info: null as LabelInfo | null, recipe: null as Recipe | null, built: null as BuiltLabel | null, problems, nutBlock: false }];
     }
     const r = row.recipeId ? recipeById.get(row.recipeId) : undefined;
     if (!r) return [];
     const built: BuiltLabel = { ...buildRecipeLabel(r, ings.byId, recipeById, org.settings), nutritionText: nutritionLabelText(recipeNutrition(r.items, ings.byId, nutOf, r.yield), org.settings.labelNutritionBasis) };
     const info = labelInfoFor(r, org.settings);
-    return [{ at, row, name: r.name, text: info.ingredientsText || built.ingredientsText, content: row.content ?? info.content, info, recipe: r, built, problems: problemsOf(info, built) }];
+    return [{ at, row, name: r.name, text: info.ingredientsText || built.ingredientsText, content: row.content ?? info.content, info, recipe: r, built, problems: problemsOf(info, built), nutBlock: nutritionBlocked(info, built.nutritionText) }];
   }), [rows, recipeById, ings.byId, org.settings, nutOf]);
   const shown = mode === "each" ? items.filter((i) => i.recipe) : items;
 
@@ -135,7 +135,8 @@ export function LabelsPage() {
     for (const it of shown) {
       const d = labelData(it.info!, it.built!, made);
       preview ??= d;
-      if (it.problems.length) blocked = true;
+      // 栄養成分表示を入れるラベルは、そろうまで止める（詰め合わせのラベルには栄養成分を入れないので止めない）
+      if (it.problems.length || it.nutBlock) blocked = true;
       labels.push(...Array.from({ length: it.row.count }, () => d));
     }
   } else if (assort && items.length) {
@@ -241,7 +242,7 @@ export function LabelsPage() {
                 <span className="text-sm text-muted">{mode === "each" ? "枚" : "個"}</span>
                 <button className="rounded-lg p-1 text-muted" aria-label="外す" onClick={() => setRows(rows.filter((_, j) => j !== it.at))}><Icon name="close" className="h-4 w-4" /></button>
               </div>
-              {mode === "each" && !it.problems.length && <LabelExport compact d={labelData(it.info!, it.built!, made)} w={paper.w} h={paper.h} name={it.name} />}
+              {mode === "each" && !it.problems.length && !it.nutBlock && <LabelExport compact d={labelData(it.info!, it.built!, made)} w={paper.w} h={paper.h} name={it.name} />}
               {mode === "assort" && (
                 <div className="grid grid-cols-[1fr_7rem] gap-2">
                   {it.row.free
@@ -257,6 +258,8 @@ export function LabelsPage() {
                 </div>
               )}
               {it.problems.length > 0 && <p className="text-xs text-ng">印刷できません：{it.problems.join("・")}{it.recipe && "（名前を押してラベル画面で直す）"}</p>}
+              {mode === "each" && it.nutBlock && <p className="text-xs text-ng">印刷できません：栄養成分表示がそろっていません（成分の分からない材料がある）。名前を押してラベル画面で直すか、この商品は栄養成分表示を外してください。</p>}
+              {mode === "each" && it.info && nutritionOmitted(it.info) && <p className="text-xs text-warn-strong">栄養成分表示を入れない設定です。省略できるのは小規模事業者などの場合だけです。</p>}
             </div>
           ))}
           <LabelItemPicker recipes={unused}

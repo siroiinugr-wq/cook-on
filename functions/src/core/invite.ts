@@ -7,7 +7,7 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { randomBytes } from "node:crypto";
 import { REGION } from "../ai/config";
-import { requireRole } from "./auth";
+import { myNickname, requireRole } from "./auth";
 import type { Role } from "../shared/types";
 import { canSeeMoney, INVITE_EXPIRE_DAYS, INVITE_ROLES, type InviteRole } from "../shared/roles";
 import { ensureStaffViews } from "../staff/mirror";
@@ -87,6 +87,9 @@ export const acceptInvite = onCall({ region: REGION }, async (req) => {
   const inviteRef = db.doc(`organizations/${orgId}/invites/${token}`);
   const memberRef = db.doc(`organizations/${orgId}/members/${uid}`);
 
+  // ほかの店舗で決めたニックネームがあれば写す（2026-12-19 MASA）
+  const nickname = await myNickname(uid);
+
   // 同じリンクを2人が同時に使っても、片方だけが参加できるようにトランザクションで行う
   const role = await db.runTransaction(async (tx) => {
     const [inv, mem] = await Promise.all([tx.get(inviteRef), tx.get(memberRef)]);
@@ -97,7 +100,8 @@ export const acceptInvite = onCall({ region: REGION }, async (req) => {
       uid,
       role: d.role,
       // メールアドレスは members に置かない（同じ店舗のメンバーが読めるため。表示はニックネーム。core/profile.ts）
-      displayName: req.auth!.token.name ?? null,
+      displayName: nickname ?? req.auth!.token.name ?? null,
+      ...(nickname ? { nickname, nicknameAt: FieldValue.serverTimestamp() } : {}),
       invitedBy: d.createdBy ?? null,
       joinedAt: FieldValue.serverTimestamp(),
     });

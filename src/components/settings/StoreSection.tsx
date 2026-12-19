@@ -134,7 +134,7 @@ export function StoreSection({ orgId, org, canManage }: { orgId: string; org: Or
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-1 h-5 w-5 accent-clay" checked={nutrition} onChange={(e) => setNutrition(e.target.checked)} />
             <span>栄養成分表示（熱量・たんぱく質・脂質・炭水化物・食塩相当量）を入れる
-              <span className="block text-xs text-muted">材料の成分表から計算した推定値を「（推定値）」と書いて入れます。レシピごとにも外せます。</span>
+              <span className="block text-xs text-muted">材料の成分表から計算した推定値を「（推定値）」と書いて入れます。入れる設定のときは、成分の分からない材料があるラベルは印刷できません。レシピごとにも外せます。</span>
             </span>
           </label>
           {nutrition && (
