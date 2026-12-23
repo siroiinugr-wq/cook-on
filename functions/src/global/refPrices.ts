@@ -33,7 +33,7 @@ export const onGlobalRefPrice = onDocumentWritten({ document: "globalIngredients
     const ing = d.data() as Ingredient;
     // お店が入れた値段は変えない。参考価格のままなら新しい参考価格に入れ替える
     if (ing.purchasePrice !== null && ing.priceSource !== "ref") return [];
-    const p = refPricePatch({ purchasePrice: null }, after);
+    const p = refPricePatch({ purchasePrice: null, madeFrom: ing.madeFrom }, after);
     // ネットで調べた値段の記録（refWeb）は消さずに残す
     return Object.keys(p).length ? [d.ref.update(p)] : [];
   });
@@ -50,9 +50,11 @@ export const fillPricesFromWeb = onCall({ region: REGION, timeoutSeconds: 300, s
   const col = db.collection(`organizations/${orgId}/ingredients`);
   // includeRef：参考価格のままの材料（ネットで日付つきで調べた記録が無いもの）も、今のネットの値段に入れ替える
   const includeRef = req.data?.includeRef === true;
-  const empty = (await col.where("purchasePrice", "==", null).get()).docs.map((d) => ({ ...(d.data() as Ingredient), id: d.id }));
+  const empty = (await col.where("purchasePrice", "==", null).get()).docs.map((d) => ({ ...(d.data() as Ingredient), id: d.id }))
+    // お店で作る材料（タルト生地など）はレシピから値段が決まるので、クレジットを使って調べない
+    .filter((i) => !i.madeFrom);
   const refOnly = includeRef
-    ? (await col.where("priceSource", "==", "ref").get()).docs.map((d) => ({ ...(d.data() as Ingredient), id: d.id })).filter(needsWebRefresh)
+    ? (await col.where("priceSource", "==", "ref").get()).docs.map((d) => ({ ...(d.data() as Ingredient), id: d.id })).filter((i) => !i.madeFrom && needsWebRefresh(i))
     : [];
   if (!empty.length && !refOnly.length) return { free: 0, filled: 0, tried: 0, left: 0 };
 

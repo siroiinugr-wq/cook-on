@@ -96,10 +96,15 @@ export function costRate(cost: number, price: number | null): number | null {
   return price && price > 0 ? cost / price : null;
 }
 
+/** n を step 単位で切り上げる。小数の計算の誤差（42÷0.35＝120.00000000000001）で1つ上に上がらないよう、ごくわずかな端数は見ない */
+export function ceilTo(n: number, step: number): number {
+  return Math.ceil(n / step - 1e-9) * step;
+}
+
 /** 目標原価率から売価（税抜）を逆算する。roundTo 円単位で切り上げ（安く付けすぎないため） */
 export function suggestPrice(costPerPiece: number, targetRate: number, roundTo = 10): number {
   if (!(targetRate > 0) || !(costPerPiece > 0)) return 0;
-  return Math.ceil(costPerPiece / targetRate / roundTo) * roundTo;
+  return ceilTo(costPerPiece / targetRate, roundTo);
 }
 
 export function withTax(price: number, rate: number): number {

@@ -9,7 +9,7 @@ import { getOnce, saveDoc } from "../lib/store";
 const checked = new Set<string>();
 
 export function useAutoRefPrice(orgId: string, list: Ingredient[], enabled: boolean) {
-  const want = enabled ? list.filter((i) => i.purchasePrice === null && i.globalRef && !checked.has(`${orgId}/${i.id}`)) : [];
+  const want = enabled ? list.filter((i) => !i.madeFrom && i.purchasePrice === null && i.globalRef && !checked.has(`${orgId}/${i.id}`)) : [];
   const key = want.map((i) => i.id).join(",");
   useEffect(() => {
     if (!key) return;

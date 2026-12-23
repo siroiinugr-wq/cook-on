@@ -5,9 +5,8 @@ import { Link } from "react-router-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { aiMatchCredits, CREDIT_COST, INVOICE_MAX_PHOTOS, SIZE_SEARCH_MAX, sizeSearchCredits } from "@shared/credits";
 import { PRICE_TAX_OPTIONS, yen } from "@shared/cost";
-import { fromPurchaseLines, ignoreKey, invoicePatch, INVOICE_UNITS, isPieceUnit, needsWebSize, per100, SIZE_LABEL, sizeDoubt, sizeHint, type InvoiceLine } from "@shared/invoice";
+import { fromPurchaseLines, ignoreKey, INVOICE_UNITS, isPieceUnit, needsWebSize, per100, SIZE_LABEL, sizeDoubt, sizeHint, type InvoiceLine } from "@shared/invoice";
 import type { Ingredient } from "@shared/types";
-import { suggestAllergens } from "@shared/allergenGuess";
 import type { GlobalIngredient } from "@shared/types";
 import { parsePurchaseCsv } from "@shared/purchaseLines";
 import type { Unit } from "@shared/units";
@@ -15,6 +14,7 @@ import { useOrgCtx } from "../contexts/OrgContext";
 import { useCaptureTray, type TrayItem } from "../hooks/useCaptureTray";
 import { useIngredients } from "../hooks/useIngredients";
 import { createIngredient } from "../lib/ingredientLink";
+import { applyInvoiceRows, NEW_TARGET } from "../lib/invoiceApply";
 import { uploadImportPhoto } from "../lib/photos";
 import { call, getOnce, newRequestId, removeDoc, saveDoc } from "../lib/store";
 import { useCol } from "../hooks/useData";
@@ -33,7 +33,7 @@ import { NumInput } from "../components/common/NumInput";
 
 /** tried＝AIで探した（見つからなかった行をもう一度クレジットで探さない）、sizeTried＝AIで量を確かめた、webTried＝ネットで確かめた */
 type Row = InvoiceLine & { use: boolean; target: string; tried?: boolean; sizeTried?: boolean; webTried?: boolean };
-const NEW = "__new__";
+const NEW = NEW_TARGET;
 /** 読んだ明細を画面の行にする。お店の材料に無くても、共有の材料（成分表つき）が見つかれば「新しく登録」を選んでおく */
 const toRow = (l: InvoiceLine, min: number): Row => {
   if (l.notIngredient && !l.ingredientId) return { ...l, use: false, target: "" };
@@ -269,33 +269,19 @@ export function InvoicePhotosPage() {
   async function apply() {
     setBusy(true);
     setErr("");
-    let done = 0;
+    const done = new Set<Row>();
     try {
-      for (const r of rows.filter((x) => x.use && x.target)) {
-        const same = r.target === NEW && r.global ? ings.list.find((i) => i.globalRef === r.global!.id) : undefined;
-        if (same) {
-          // 同じ共有の材料に結んだ材料がもうある（同じファイルの別の行で登録したなど）なら、その値段を直す
-          await saveDoc(`organizations/${orgId}/ingredients/${same.id}`, invoicePatch(r, same));
-        } else if (r.target === NEW && r.global) {
-          // 共有の材料（成分表の成分・アレルゲン）に結んで登録。名前は共有の名前、レシートの表記は別名に覚える
-          const g = await getOnce<GlobalIngredient>(`globalIngredients/${r.global.id}`);
-          const name = shopNameFor(r.global.id, g?.name ?? r.global.name, r.generic ?? "");
-          await createIngredient(orgId, uid, { name, globalRef: r.global.id, allergens: suggestAllergens([], `${r.raw} ${name}`, g?.allergens ?? [], r.global.id), ...invoicePatch(r, { name }) });
-        } else if (r.target === NEW) {
-          const p = invoicePatch(r, { name: r.raw });
-          await createIngredient(orgId, uid, { name: r.raw.slice(0, 60), allergens: suggestAllergens([], r.raw), ...p, aliases: [] });
-        } else {
-          const ing = byId.get(r.target);
-          if (!ing) continue;
-          await saveDoc(`organizations/${orgId}/ingredients/${ing.id}`, invoicePatch(r, ing));
-        }
-        done++;
-      }
-      setRows((cur) => cur.filter((x) => !(x.use && x.target)));
-      setMsg(`${done}件の仕入れ値を更新しました。使っているレシピの原価は自動で計算し直します（前の値段は材料の「値段の記録」に残ります）。`);
+      await applyInvoiceRows(rows.filter((x) => x.use && x.target), ings.list, {
+        save: (id, patch) => saveDoc(`organizations/${orgId}/ingredients/${id}`, patch),
+        create: (d) => createIngredient(orgId, uid, d),
+        global: (id) => getOnce<GlobalIngredient>(`globalIngredients/${id}`),
+      }, (r) => done.add(r));
+      setMsg(`${done.size}件の仕入れ値を更新しました。使っているレシピの原価は自動で計算し直します（前の値段は材料の「値段の記録」に残ります）。`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "保存できなかった行があります。");
     } finally {
+      // 途中で失敗しても、済んだ行は外す（もう一度押したときに二重に登録しない）
+      setRows((cur) => cur.filter((x) => !done.has(x)));
       setBusy(false);
     }
   }

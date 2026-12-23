@@ -13,7 +13,7 @@ import { useCol } from "../hooks/useData";
 import { toMatchKey } from "@shared/matchKey";
 import { newId, removeDoc, saveDoc } from "../lib/store";
 import { SaveBar, sameValue, useUnsaved } from "../components/common/Unsaved";
-import { buildRecipeLabel, labelData, labelInfoFor, nutritionBlocked, nutritionOmitted, type BuiltLabel, type LabelData } from "../lib/labelBuild";
+import { buildRecipeLabel, labelData, labelInfoFor, nutritionBlocked, nutritionOmitted, textOutdated, type BuiltLabel, type LabelData } from "../lib/labelBuild";
 import { PageHead } from "../components/common/Layout";
 import { Icon } from "../components/common/Icon";
 import { ui } from "../components/common/ui";
@@ -104,7 +104,7 @@ export function LabelsPage() {
   // 人が直した項目（直したものは自動で書き換えない）
   const touched = useRef(new Set<string>());
   useEffect(() => {
-    if (mode !== "assort" || !items.length) return;
+    if (mode !== "assort" || !items.length || !org.loaded) return;
     if (!assort) {
       setAssort({
         productName: auto.productName,
@@ -123,7 +123,7 @@ export function LabelsPage() {
     if (!touched.current.has("expiryKind") && auto.expiryKind && assort.expiryKind !== auto.expiryKind) p.expiryKind = auto.expiryKind;
     if (!touched.current.has("storage") && auto.storage && assort.storage !== auto.storage.text) p.storage = auto.storage.text;
     if (Object.keys(p).length) setAssort({ ...assort, ...p });
-  }, [mode, assort, items.length, auto, org.settings]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mode, assort, items.length, auto, org.loaded, org.settings]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 呼び出したよく使う詰め合わせを直したら、下に「上書き保存」を出す（保存せずに移るときは確かめる）
   const savedSet = setId ? sets.list.find((s) => s.id === setId) : undefined;
@@ -266,6 +266,7 @@ export function LabelsPage() {
               )}
               {it.problems.length > 0 && <p className="text-xs text-ng">印刷できません：{it.problems.join("・")}{it.recipe && "（名前を押してラベル画面で直す）"}</p>}
               {mode === "each" && it.nutBlock && <p className="text-xs text-ng">印刷できません：栄養成分表示がそろっていません（成分の分からない材料がある）。名前を押してラベル画面で直すか、この商品は栄養成分表示を外してください。</p>}
+              {it.info && it.built && textOutdated(it.info, it.built.ingredientsText) && <p className="text-xs text-warn-strong">原材料名は手で直した文のままです。そのあと材料が変わっているので、名前を押してラベル画面で確かめてください（アレルゲンが変わっていることがあります）。</p>}
               {mode === "each" && it.info && nutritionOmitted(it.info) && <p className="text-xs text-warn-strong">栄養成分表示を入れない設定です。省略できるのは小規模事業者などの場合だけです。</p>}
             </div>
           ))}

@@ -1,7 +1,7 @@
 // 「やること」の一覧。下の入口のバッジと、やることの画面が同じ数を使う（2か所で数え方が食い違わないように）
 import { useEffect, useMemo } from "react";
 import { unitCostPerGram } from "@shared/cost";
-import { categorySuspect } from "@shared/allergenGuess";
+import { needsAllergenReview } from "@shared/allergenGuess";
 import { isPieceUnit } from "@shared/invoice";
 import { useOrgCtx } from "../contexts/OrgContext";
 import { useCol } from "./useData";
@@ -32,7 +32,7 @@ export function useTodo() {
     const noGrams = ings.list.filter((i) => !i.madeFrom && i.purchasePrice !== null && unitCostPerGram(i) === null && isPieceUnit(i.purchaseUnit)).length;
     const refPrice = ings.list.filter((i) => i.purchasePrice !== null && i.priceSource === "ref").length;
     // データの整理の「アレルゲンの確認」と同じ数え方（自家製の材料は除く・成分表の分類から誤って付いたものは数える）
-    const unconfirmed = ings.list.filter((i) => !i.madeFrom && (i.allergensConfirmed !== true || categorySuspect(i))).length;
+    const unconfirmed = ings.list.filter(needsAllergenReview).length;
     const noLink = ings.list.filter((i) => !i.madeFrom && !i.globalRef).length;
     const noAddress = !org.settings.manufacturerAddress?.trim() || !org.settings.manufacturer?.trim();
     const list: Todo[] = [

@@ -108,7 +108,7 @@ export function StoreSection({ orgId, org, canManage }: { orgId: string; org: Or
           {!address.trim() && <span className="block text-xs text-warn-strong">住所が入るまで、ラベルは印刷できません。</span>}</label>
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" className="mt-1 h-5 w-5 accent-clay" checked={rec} onChange={(e) => setRec(e.target.checked)} />
-          <span>ラベルに推奨20品目のアレルゲン（アーモンド・大豆など）も書く<span className="block text-xs text-muted">義務の8品目は必ず書きます。推奨品目も書くのがおすすめです。</span></span>
+          <span>ラベルに推奨20品目のアレルゲン（アーモンド・大豆など）も書く<span className="block text-xs text-muted">義務の9品目（えび・かに・カシューナッツ・くるみ・小麦・そば・卵・乳・落花生）は必ず書きます。推奨品目も書くのがおすすめです。</span></span>
         </label>
         <div className="space-y-2 rounded-xl bg-sand/60 p-3">
           <p className="text-sm font-bold">ラベルの初期値<span className="ml-1 text-xs font-normal text-muted">（レシピごとに覚えた値があれば、そちらを使います）</span></p>

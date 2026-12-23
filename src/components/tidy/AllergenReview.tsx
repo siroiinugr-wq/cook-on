@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { SaveBar, useUnsaved } from "../common/Unsaved";
 import { ALLERGENS, allergenName, sortAllergens, type AllergenId } from "@shared/allergens";
-import { categorySuspect, dropCategoryHits, needsPackageCheck, suggestAllergens } from "@shared/allergenGuess";
+import { dropCategoryHits, needsPackageCheck, suggestAllergens } from "@shared/allergenGuess";
 import { Link } from "react-router-dom";
 import type { Ingredient } from "@shared/types";
 import { saveDoc } from "../../lib/store";
@@ -71,7 +71,7 @@ export function AllergenReview({ orgId, list, usedIn }: { orgId: string; list: I
             <li key={i.id} className="space-y-1.5 py-2.5">
               <div className="flex items-baseline gap-2">
                 <span className="min-w-0 flex-1 truncate font-medium">{i.name}</span>
-                {i.allergensConfirmed === true && categorySuspect(i) && <span className="shrink-0 rounded bg-warn-soft px-1.5 text-[11px] text-warn-strong">見直し</span>}
+                {i.allergensConfirmed === true && <span className="shrink-0 rounded bg-warn-soft px-1.5 text-[11px] text-warn-strong">見直し</span>}
                 <span className="shrink-0 text-xs text-muted">レシピ{usedIn.get(i.id) ?? 0}件</span>
               </div>
               {needsPackageCheck(`${i.name} ${i.labelName ?? ""}`) && (

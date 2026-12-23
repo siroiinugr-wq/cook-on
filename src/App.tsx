@@ -62,7 +62,8 @@ export default function App() {
   return (
     // ニックネームがまだの人は、入る前に1回だけ決めてもらう（メールアドレスはほかの人に見せない決まり）
     <NicknameGate orgId={current} uid={s.user.uid} isAdmin={role === "owner" || role === "admin"}>
-      <OrgProvider orgId={current} uid={s.user.uid} email={s.user.email} orgs={s.orgs} select={select}>
+      {/* key：店舗を切り替えたら画面を作り直す。前の店舗の一覧・打ちかけの内容が、新しい店舗に書き込まれないように */}
+      <OrgProvider key={current} orgId={current} uid={s.user.uid} email={s.user.email} orgs={s.orgs} select={select}>
         <CreditToastProvider>
           <Main orgId={current} onCreated={select} />
         </CreditToastProvider>

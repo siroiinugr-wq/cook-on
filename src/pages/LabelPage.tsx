@@ -53,9 +53,10 @@ export function LabelPage() {
   const paper = paperOf(paperId);
 
   useEffect(() => {
-    if (!recipe || info) return;
+    // お店の設定より先にレシピが届くと、製造者・期限・保存方法が仮の初期値のまま固まる（読み込み直したときに起きた）
+    if (!recipe || info || !org.loaded) return;
     setInfo(labelInfoFor(recipe, org.settings));
-  }, [recipe, info, org.settings]);
+  }, [recipe, info, org.loaded, org.settings]);
 
   // レシピに覚えている内容と比べて、直していれば「保存していない」
   const saved = useMemo(() => (recipe ? labelInfoFor(recipe, org.settings) : null), [recipe, org.settings]);
@@ -72,7 +73,7 @@ export function LabelPage() {
   const nut = useMemo(() => (recipe ? recipeNutrition(recipe.items, liveIngs, nutOf, recipe.yield) : null), [recipe, liveIngs, nutOf]);
   const leaves = useMemo(() => (recipe ? nutritionLeaves(recipe.items, liveIngs, recipeById, nutOf) : []), [recipe, liveIngs, recipeById, nutOf]);
 
-  if (loading || !info || !built) return <p className="p-10 text-center text-muted">{loading ? "読み込み中…" : "レシピが見つかりません。"}</p>;
+  if (loading || !info || !built) return <p className="p-10 text-center text-muted">{loading || !org.loaded || (recipe && !info) ? "読み込み中…" : "レシピが見つかりません。"}</p>;
   const set = (p: Partial<LabelInfo>) => setInfo((cur) => (cur ? { ...cur, ...p } : cur));
   const missing = labelMissing(info);
   const nutText = nut ? nutritionLabelText(nut, org.settings.labelNutritionBasis) : null;

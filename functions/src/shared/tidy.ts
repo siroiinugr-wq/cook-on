@@ -4,7 +4,8 @@
 // - 同じレシピの中で同じ材料が何行かに分かれている
 // - 材料の表記ゆれ（きび砂糖／キビ糖など）
 import { toMatchKey, bigrams, dice } from "./matchKey";
-import type { RecipeItem } from "./types";
+import { sortAllergens } from "./allergens";
+import type { Ingredient, RecipeItem } from "./types";
 
 /** 取り込みで名前が読めなかったときの名前・仮の名前 */
 export function isPlaceholderName(name: string): boolean {
@@ -136,4 +137,51 @@ export function similarIngredientGroups<T extends { id: string; name: string }>(
     groups.set(r, [...(groups.get(r) ?? []), x]);
   });
   return [...groups.values()].filter((g) => g.length > 1);
+}
+
+/**
+ * 表記ゆれの材料を1つにまとめるとき、残す材料に書く値（サーバーの mergeIngredients とデモが同じここを使う）。
+ * 残す材料に入っている値は変えず、空の項目だけまとめる側から写す。以前は仕入れ値しか写さず、
+ * 参考価格の印・1個の重さ・自家製の結び付け・袋の成分などが、まとめる側と一緒に消えていた（2026-12-23）
+ */
+export function mergedIngredientPatch(keep: Ingredient, drops: Ingredient[]): Partial<Ingredient> {
+  const first = <K extends keyof Ingredient>(k: K): Ingredient[K] | undefined => {
+    const hit = [keep, ...drops].find((x) => x[k] !== undefined && x[k] !== null && x[k] !== "");
+    return hit?.[k];
+  };
+  const fill = <K extends keyof Ingredient>(...ks: K[]): Partial<Ingredient> =>
+    Object.fromEntries(ks.flatMap((k) => ((keep[k] ?? "") === "" && first(k) !== undefined ? [[k, first(k)]] : [])));
+
+  const allergens = sortAllergens([keep, ...drops].flatMap((d) => d.allergens ?? []));
+  const out: Partial<Ingredient> = {
+    allergens,
+    // まとめた側の名前と別名は、残す材料の別名として覚える（次の取り込みから同じ材料に結びつく）
+    aliases: [...new Set([...(keep.aliases ?? []), ...drops.flatMap((d) => [d.name, ...(d.aliases ?? [])])])].filter((a) => a && a !== keep.name).slice(0, 20),
+    // 足したアレルゲンがあれば、もう一度確かめてもらう
+    allergensConfirmed: keep.allergensConfirmed === true && allergens.length === (keep.allergens ?? []).length,
+    globalRef: first("globalRef") ?? null,
+    ...fill("gramsPerPiece", "gramsPerMl", "labelName", "supplier", "photoPath"),
+  };
+  if (!keep.isAdditive && !keep.labelName && drops.some((d) => d.isAdditive)) out.isAdditive = true;
+
+  // 自家製の結び付け：残す側に無く、仕入れ値も入っていないときだけ写す（値段・成分は、結ぶとレシピから入り直す）
+  const own = (i: Ingredient) => i.purchasePrice !== null && i.priceSource !== "ref";
+  const made = !keep.madeFrom && !own(keep) ? drops.find((d) => d.madeFrom) : undefined;
+  const src = made ?? (keep.madeFrom || own(keep) ? undefined
+    // お店が入れた仕入れ値を先に。残す側が参考価格のままなら、お店の仕入れ値に入れ替える
+    : drops.find((d) => own(d) && !d.madeFrom) ?? (keep.purchasePrice === null ? drops.find((d) => d.purchasePrice !== null) : undefined));
+  if (made) out.madeFrom = made.madeFrom;
+  if (src) {
+    Object.assign(out, {
+      purchasePrice: src.purchasePrice, purchaseQty: src.purchaseQty, purchaseUnit: src.purchaseUnit,
+      priceTax: src.priceTax ?? 0, priceSource: src.priceSource ?? null,
+      // 1個の重さは値段と組で決まる（1本80円の「1本」）ので、値段と同じ材料のものを使う
+      ...(src.gramsPerPiece ? { gramsPerPiece: src.gramsPerPiece } : {}),
+      ...(!keep.refWeb && src.refWeb ? { refWeb: src.refWeb } : {}),
+    });
+  }
+  // 手で入れた袋の成分・AIが調べた成分（自家製の成分はレシピから入り直すので写さない）
+  const nut = !keep.madeFrom && !made && !keep.nutrition ? drops.find((d) => d.nutrition && !d.madeFrom) : undefined;
+  if (nut) Object.assign(out, { nutrition: nut.nutrition, nutritionSource: nut.nutritionSource ?? null, ...(nut.nutritionWeb ? { nutritionWeb: nut.nutritionWeb } : {}) });
+  return out;
 }

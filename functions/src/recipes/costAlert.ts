@@ -3,7 +3,7 @@
 // 原価率が目標を超えたら（前は超えていなかったら）alerts に書く。値上がりは priceHistory に残す。
 // 包装資材・包装セットを直したときも同じ計算し直しを使う（recipes/packagingAlert.ts）
 import { onDocumentWritten } from "firebase-functions/v2/firestore";
-import { getFirestore, FieldValue, type QueryDocumentSnapshot } from "firebase-admin/firestore";
+import { getFirestore, FieldValue, type DocumentReference, type DocumentSnapshot, type QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { DEFAULT_TARGET_RATE } from "../shared/cost";
 import { deriveRecipe, sanitizeRecipe } from "../shared/recipe";
 import type { CostCache, Ingredient } from "../shared/types";
@@ -21,28 +21,51 @@ const WATCH: (keyof Ingredient)[] = ["purchasePrice", "purchaseQty", "purchaseUn
  */
 export async function recalcRecipes(orgId: string, recipes: QueryDocumentSnapshot[], cause: { id: string; name: string }) {
   if (!recipes.length) return;
-  const db = getFirestore();
-  const org = db.doc(`organizations/${orgId}`);
-  const [ingById, pack, orgSnap] = await Promise.all([loadIngredientMap(orgId), loadPackaging(orgId), org.get()]);
-  const orgTarget = Number(orgSnap.data()?.settings?.targetCostRate) || DEFAULT_TARGET_RATE;
+  const org = getFirestore().doc(`organizations/${orgId}`);
+  const orgTarget = Number((await org.get()).data()?.settings?.targetCostRate) || DEFAULT_TARGET_RATE;
 
+  // 仕入れをまとめて反映すると、同じレシピの計算し直しが同時にいくつも走る。古い値段で計算したほうが後から書くと
+  // 原価がずれたまま残るので、「読んだときから変わっていなければ書く」にし、変わっていたら読み直して計算し直す（2026-12-23）
+  let todo: DocumentSnapshot[] = recipes;
+  for (let round = 1; todo.length; round++) {
+    const again = await recalcOnce(orgId, org, todo, cause, orgTarget, round < RECALC_ROUNDS);
+    if (!again.length) break;
+    await new Promise((r) => setTimeout(r, 100 * round + Math.random() * 200)); // 同時に走っているものと、書く時をずらす
+    todo = (await getFirestore().getAll(...again)).filter((d) => d.exists);
+  }
+  // 計算し直したレシピから作る自家製の材料にも入れ直す（その材料のトリガが、使っているレシピをまた計算し直す）
+  await syncMadeFrom(orgId, recipes.map((r) => r.id));
+}
+
+/** 読み直す回数の上限。最後の回は、変わっていても書く（何も書かずに終わらせない） */
+const RECALC_ROUNDS = 6;
+/** Firestore のエラー番号：読んだときから変わっていた／もう無い */
+const FAILED_PRECONDITION = 9;
+const NOT_FOUND = 5;
+
+/** 1回分。ほかの処理が先に書いていて、読み直しが要るレシピを返す。材料は必ずレシピより後に読む */
+async function recalcOnce(orgId: string, org: DocumentReference, recipes: DocumentSnapshot[], cause: { id: string; name: string }, orgTarget: number, check: boolean): Promise<DocumentReference[]> {
+  const [ingById, pack] = await Promise.all([loadIngredientMap(orgId), loadPackaging(orgId)]);
+  const again: DocumentReference[] = [];
+  const writes: Promise<unknown>[] = [];
   // 砂糖のように多くのレシピで使う材料もあるので、500件の上限が無い BulkWriter で書く
-  const batch = db.bulkWriter();
+  const batch = getFirestore().bulkWriter();
   for (const r of recipes) {
     const input = sanitizeRecipe(r.data());
     if (typeof input === "string") continue;
     const derived = deriveRecipe(input, ingById, pack);
     // 版は上げない（中身は変えていない。計算結果だけ更新する）
-    batch.update(r.ref, {
+    const data = {
       allergens: derived.allergens, costCache: derived.costCache,
       packagingIds: derived.packagingIds, packagingSetIds: derived.packagingSetIds,
-    });
-
-    const old = (r.data().costCache ?? null) as CostCache | null;
-    const target = input.targetCostRate ?? orgTarget;
-    const rate = derived.costCache.rate;
-    if (rate !== null && rate > target && (old?.rate ?? 0) <= target) {
-      batch.set(org.collection("alerts").doc(), {
+    };
+    writes.push((check && r.updateTime ? batch.update(r.ref, data, { lastUpdateTime: r.updateTime }) : batch.update(r.ref, data)).then(() => {
+      const old = (r.data()?.costCache ?? null) as CostCache | null;
+      const target = input.targetCostRate ?? orgTarget;
+      const rate = derived.costCache.rate;
+      // しまったレシピは知らせない（一覧に出ないレシピのお知らせがバッジに残っていた。2026-12-23）
+      if (r.data()?.archived === true || rate === null || rate <= target || (old?.rate ?? 0) > target) return;
+      return org.collection("alerts").add({
         kind: "costOverTarget",
         recipeId: r.id,
         recipeName: input.name,
@@ -54,11 +77,14 @@ export async function recalcRecipes(orgId: string, recipes: QueryDocumentSnapsho
         read: false,
         createdAt: FieldValue.serverTimestamp(),
       });
-    }
+    }).catch((e: { code?: number }) => {
+      if (e.code === FAILED_PRECONDITION) again.push(r.ref);
+      else if (e.code !== NOT_FOUND) console.error("レシピの計算し直しを書けませんでした", orgId, r.id, e);
+    }));
   }
   await batch.close();
-  // 計算し直したレシピから作る自家製の材料にも入れ直す（その材料のトリガが、使っているレシピをまた計算し直す）
-  await syncMadeFrom(orgId, recipes.map((r) => r.id));
+  await Promise.all(writes);
+  return again;
 }
 
 export const onIngredientWritten = onDocumentWritten(

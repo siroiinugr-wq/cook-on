@@ -38,6 +38,8 @@ export interface OrgSettings {
 }
 
 export interface Org {
+  /** 店舗の設定を読み終えたか（false の間、settings は仮の初期値。設定から下書きを作る画面はこれを待つ） */
+  loaded: boolean;
   name: string;
   plan: string;
   /** 無制限の店舗は Infinity（クレジットを使わない。運営がコンソールで organizations.unlimited を付ける） */
@@ -56,6 +58,7 @@ export function useOrg(orgId: string) {
   const s = (data?.settings ?? {}) as Partial<OrgSettings>;
   const k = (data as { keiriLink?: Record<string, unknown> } | null)?.keiriLink;
   const org: Org = {
+    loaded: !loading,
     name: data?.name ?? "",
     plan: data?.plan ?? "free",
     credits: unlimited ? Infinity : Number(data?.credits ?? 0),

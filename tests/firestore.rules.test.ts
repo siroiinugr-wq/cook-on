@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
+import { ALLERGENS } from "../functions/src/shared/allergens";
 import { deleteDoc, doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
 
 let env: RulesTestEnvironment;
@@ -112,6 +113,13 @@ describe("スタッフ権限（経営の情報は見えない）", () => {
     await assertSucceeds(setDoc(doc(staff(), "organizations/orgA/ingredients/i7"), { ...noPrice, purchasePrice: null }));
     await assertFails(setDoc(doc(staff(), "organizations/orgA/ingredients/i8"), ingredient));
     await assertFails(setDoc(doc(staff(), "organizations/orgA/ingredients/i8"), { ...noPrice, purchasePrice: null, supplier: "○○商店" }));
+  });
+  it("アレルゲンは29品目まで書ける（ALLERGENS の数と同じ）", async () => {
+    const db = as("u1", { orgA: "owner" });
+    const ids = ALLERGENS.map((x) => x.id as string);
+    expect(ids).toHaveLength(29);
+    await assertSucceeds(setDoc(doc(db, "organizations/orgA/ingredients/i9"), { ...ingredient, allergens: ids }));
+    await assertFails(setDoc(doc(db, "organizations/orgA/ingredients/i9"), { ...ingredient, allergens: [...ids, "x"] }));
   });
   it("スタッフは材料の名前・アレルゲンを直せる。値段・仕入れ先は変えられない", async () => {
     await assertSucceeds(setDoc(doc(staff(), "organizations/orgA/ingredients/i1"), { name: "薄力粉（特宝笠）", allergens: ["wheat"], allergensConfirmed: true }, { merge: true }));

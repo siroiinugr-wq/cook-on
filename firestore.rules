@@ -28,7 +28,7 @@ service cloud.firestore {
         && d.purchaseQty is number && d.purchaseQty > 0
         && d.purchaseUnit in ['g', 'kg', 'ml', 'l', '個', '枚', '本', '大さじ', '小さじ', 'カップ']
         && numOrNull(d.get('gramsPerPiece', null)) && numOrNull(d.get('gramsPerMl', null))
-        && d.allergens is list && d.allergens.size() <= 28
+        && d.allergens is list && d.allergens.size() <= 29
         && d.get('allergensConfirmed', false) is bool
         && d.get('aliases', []) is list && d.get('aliases', []).size() <= 20
         && str(d.get('labelName', ''), 300) && str(d.get('supplier', ''), 60) && str(d.get('memo', ''), 300)
