@@ -250,7 +250,7 @@ function demoRecalc(uses: (r: Data) => boolean, cause: { id: string; name: strin
     const old = r.data.costCache as CostCache | null;
     const t = input.targetCostRate ?? target;
     const rate = derived.costCache.rate;
-    if (rate !== null && rate > t && (old?.rate ?? 0) <= t) {
+    if (r.data.archived !== true && rate !== null && rate > t && (old?.rate ?? 0) <= t) {
       demoWrite(`${O}/alerts/${rid()}`, {
         kind: "costOverTarget", recipeId: r.id, recipeName: input.name, ingredientId: cause.id, ingredientName: cause.name,
         oldRate: old?.rate ?? null, newRate: rate, target: t, read: false, createdAt: now(),

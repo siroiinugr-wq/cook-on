@@ -5,11 +5,10 @@
 // - confirmLinks：人が選んだ候補で結ぶ
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
-import { sortAllergens } from "../shared/allergens";
 import { toMatchKey } from "../shared/matchKey";
 import { sanitizeRecipe } from "../shared/recipe";
 import { resolveLocal } from "../shared/resolveLocal";
-import { mergeDuplicateItems } from "../shared/tidy";
+import { mergedIngredientPatch, mergeDuplicateItems } from "../shared/tidy";
 import { linkPatch, misLinked, refPricePatch } from "../shared/link";
 import { AI_MATCH_BATCH } from "../shared/credits";
 import type { ItemMatch } from "../shared/importTypes";
@@ -90,20 +89,8 @@ export const mergeIngredients = onCall({ region: REGION, timeoutSeconds: 540, me
   const drops = dropIds.map((id) => ingById.get(id)).filter((x): x is Ingredient => !!x);
   if (!drops.length) throw new HttpsError("not-found", "まとめる材料が見つかりません。");
 
-  // 1. 残す材料に、値段（無ければ）・アレルゲン・共有の材料との結びつきを写す
-  const priced = keep.purchasePrice === null ? drops.find((d) => d.purchasePrice !== null) : undefined;
-  const allergens = sortAllergens([keep, ...drops].flatMap((d) => d.allergens ?? []));
-  const sameAllergens = allergens.length === (keep.allergens ?? []).length;
-  // まとめた側の名前と別名は、残す材料の別名として覚える（次の取り込みから同じ材料に結びつく）
-  const aliases = [...new Set([...(keep.aliases ?? []), ...drops.flatMap((d) => [d.name, ...(d.aliases ?? [])])])]
-    .filter((a) => a && a !== keep.name).slice(0, 20);
-  await db.doc(`${org}/ingredients/${keepId}`).set({
-    allergens, aliases,
-    // 足したアレルゲンがあれば、もう一度確かめてもらう
-    allergensConfirmed: keep.allergensConfirmed === true && sameAllergens,
-    ...(keep.globalRef ? {} : { globalRef: drops.find((d) => d.globalRef)?.globalRef ?? null }),
-    ...(priced ? { purchasePrice: priced.purchasePrice, purchaseQty: priced.purchaseQty, purchaseUnit: priced.purchaseUnit, priceTax: priced.priceTax ?? 0 } : {}),
-  }, { merge: true });
+  // 1. 残す材料に、空の項目（値段・1個の重さ・自家製の結び付けなど）とアレルゲン・別名を写す
+  await db.doc(`${org}/ingredients/${keepId}`).set(mergedIngredientPatch(keep, drops), { merge: true });
 
   // 2. 使っているレシピの行を付け替える（前の版は履歴に残る）
   const snaps = await db.collection(`${org}/recipes`).where("ingredientIds", "array-contains-any", dropIds).get();

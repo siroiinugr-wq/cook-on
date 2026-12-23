@@ -2,7 +2,7 @@
 // 原材料は使った重さの多い順。添加物は「／」のあとに重さ順。アレルゲンは最後にまとめて書く（一括表示）。
 // 法令の細かい例外（複合原材料の5%ルールなど）は店舗が最後に確かめる前提。画面にもそう書く。
 
-import { allergenName, sortAllergens, type AllergenId } from "./allergens";
+import { allergenName, isRequiredAllergen, sortAllergens, type AllergenId } from "./allergens";
 
 export interface LabelLine {
   /** ラベルに出す名前（既製品は「チョコレート（砂糖、カカオマス…）」まで書ける） */
@@ -161,7 +161,7 @@ export function buildLabel(lines: LabelLine[], opts: { pieces: number; gramsPerP
   const main = ordered(ex.main);
   const adds = ordered(ex.adds);
   const allergens = sortAllergens(allergensOf(lines));
-  const shown = opts.includeRecommended === false ? allergens.filter((a) => REQUIRED.has(a)) : allergens;
+  const shown = opts.includeRecommended === false ? allergens.filter(isRequiredAllergen) : allergens;
 
   // 食品表示基準の書き方：原材料（重い順）／添加物（重い順）、（一部に〇〇・〇〇を含む）
   let text = main.map((x) => x.name).join("、");
@@ -205,8 +205,6 @@ export function assortName(category: string | undefined, freeNames: string[]): s
   if (freeNames.every((n) => /コーヒー|珈琲/.test(n))) return `${cat}・コーヒー詰合せ`;
   return "詰合せ";
 }
-
-const REQUIRED = new Set<string>(["shrimp", "crab", "walnut", "wheat", "buckwheat", "egg", "milk", "peanut"]);
 
 /** 期限の日付（製造日から n 日後）を YYYY.MM.DD で。日本時間の日付で数える */
 export function expiryDate(made: Date, days: number): string {

@@ -33,6 +33,7 @@ const RULES: { id: AllergenId; re: RegExp; not?: RegExp }[] = [
   { id: "almond", re: /アーモンド|マジパン|プラリネ|ローマジパン/ },
   { id: "cashew", re: /カシュー/ },
   { id: "macadamia", re: /マカダミア|マカデミア/ },
+  { id: "pistachio", re: /ピスタチオ/ },
   { id: "sesame", re: /ごま|ゴマ|胡麻|セサミ|タヒニ/ },
   { id: "soy", re: /大豆|だいず|豆乳|豆腐|とうふ|きな粉|きなこ|黄粉|おから|味噌|みそ|醤油|しょうゆ|納豆|湯葉|ゆば|ソイ|大豆レシチン|レシチン（大豆）/ },
   { id: "orange", re: /オレンジ|ネーブル|グランマルニエ|コアントロー|ブラッドオレンジ/ },
@@ -101,6 +102,20 @@ export function categorySuspect(i: { allergens?: readonly AllergenId[]; globalRe
   if (!i.globalRef?.startsWith("mext_")) return false;
   const cur = i.allergens ?? [];
   return dropCategoryHits(cur, [i.name, i.labelName ?? ""]).length < cur.length;
+}
+
+/**
+ * あとから表示の対象に加わった品目（ピスタチオ、2026-04）が、確認済みの材料に付いていないもの。
+ * 前に確かめたときは選べなかったので、もう一度だけ見てもらう（香りだけのものは除く。印刷は止めない）
+ */
+export function newAllergenSuspect(i: { allergens?: readonly AllergenId[]; name: string; labelName?: string }): boolean {
+  const s = `${i.name} ${i.labelName ?? ""}`.normalize("NFKC");
+  return /ピスタチオ/.test(s) && !/香料|フレーバー|エッセンス|不使用/.test(s) && !(i.allergens ?? []).includes("pistachio");
+}
+
+/** アレルゲンを確かめてほしい材料か（未確認・見直し）。やることの数と、データの整理の一覧が同じここを使う */
+export function needsAllergenReview(i: { allergens?: readonly AllergenId[]; allergensConfirmed?: boolean; globalRef?: string | null; madeFrom?: string | null; name: string; labelName?: string }): boolean {
+  return !i.madeFrom && (i.allergensConfirmed !== true || categorySuspect(i) || newAllergenSuspect(i));
 }
 
 /** いまのアレルゲンに、推定と共有の材料のアレルゲンを足したもの（確認画面の初めの値） */

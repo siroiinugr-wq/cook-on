@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { calcCost } from "@shared/cost";
 import { duplicateItems, guessPieces, HEAVY_SINGLE_GRAMS, isPlaceholderName, needsPieces, looksNotRecipe, similarIngredientGroups } from "@shared/tidy";
 import type { Recipe } from "@shared/types";
-import { categorySuspect } from "@shared/allergenGuess";
+import { needsAllergenReview } from "@shared/allergenGuess";
 import { HOMEMADE_HINT, madeFromCandidates, madeFromPartial, usesIngredient } from "@shared/madeFrom";
 import { HomemadeLinks } from "../components/tidy/HomemadeLinks";
 import { GramsFix } from "../components/tidy/GramsFix";
@@ -43,8 +43,8 @@ export function TidyPage() {
   const byUse = <T extends { id: string }>(xs: T[]) => [...xs].sort((a, b) => (usedIn.get(b.id) ?? 0) - (usedIn.get(a.id) ?? 0));
 
   // 自家製の材料（レシピに結んだもの）は、中身の材料から自動で入るので除く。成分表の分類から誤って付いたらしいものは確認済みでも出す
-  const unconfirmed = byUse(ings.list.filter((i) => !i.madeFrom && (i.allergensConfirmed !== true || categorySuspect(i))));
-  const noPrice = byUse(ings.list.filter((i) => i.purchasePrice === null));
+  const unconfirmed = byUse(ings.list.filter(needsAllergenReview));
+  const noPrice = byUse(ings.list.filter((i) => !i.madeFrom && i.purchasePrice === null));
   // 参考価格のままの材料は、空のものの後ろに並べる（お店の仕入れ値に直してもらう）
   const refPriced = byUse(ings.list.filter((i) => i.purchasePrice !== null && i.priceSource === "ref"));
   const noPieces = recipes.list.flatMap((r) => {

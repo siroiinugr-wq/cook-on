@@ -1,7 +1,7 @@
 // 共有マスターの「はじめの材料」（製菓・カフェでよく使うもの）。
 // 文科省の食品成分表を取り込むまでの間も名寄せが動くよう、運営が用意した基本の一覧（source: "base"）。
 // 本番では scripts/seed-global.mjs がこの一覧を globalIngredients に書く。デモモードもこの一覧を使う。
-// 別名（aliases）は表記ゆれ・略称。アレルゲンは消費者庁の28品目の id（shared/allergens.ts）。
+// 別名（aliases）は表記ゆれ・略称。アレルゲンは消費者庁の29品目の id（shared/allergens.ts）。
 import type { AllergenId } from "./allergens";
 
 export interface SeedIngredient {

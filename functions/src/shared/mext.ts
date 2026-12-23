@@ -95,6 +95,7 @@ const ALLERGEN_RULES: { id: AllergenId; re: RegExp; groups?: string[] }[] = [
   { id: "walnut", re: /くるみ/ },
   { id: "cashew", re: /カシューナッツ/ },
   { id: "macadamia", re: /マカダミア/ },
+  { id: "pistachio", re: /ピスタチオ/ },
   { id: "banana", re: /バナナ/ },
   { id: "apple", re: /りんご/ },
   { id: "orange", re: /オレンジ/ },

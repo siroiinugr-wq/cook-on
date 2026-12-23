@@ -1,10 +1,9 @@
 // デモモードの「データの整理」の関数（本番は functions/src/recipes/tidy.ts）。同じ名前・同じ引数・同じ返り値
-import { sortAllergens } from "@shared/allergens";
 import { buildIndex, toMatchKey } from "@shared/matchKey";
 import { sanitizeRecipe } from "@shared/recipe";
 import { resolveLocal } from "@shared/resolveLocal";
 import { applyStepPhoto, applyTemplate } from "@shared/steps";
-import { mergeDuplicateItems } from "@shared/tidy";
+import { mergedIngredientPatch, mergeDuplicateItems } from "@shared/tidy";
 import { linkPatch, misLinked, refPricePatch } from "@shared/link";
 import { AI_MATCH_BATCH } from "@shared/credits";
 import type { GlobalIngredient, Ingredient, StepTemplate } from "@shared/types";
@@ -40,15 +39,8 @@ export function demoTidyCall(name: string, d: Data): unknown | undefined {
     const keep = ings.get(String(d.keepId));
     const drops = ((d.dropIds as string[]) ?? []).filter((id) => id !== d.keepId).map((id) => ings.get(id)).filter((x) => !!x);
     if (!keep || !drops.length) throw new Error("まとめる材料が見つかりません。");
-    const allergens = sortAllergens([keep, ...drops].flatMap((x) => x.allergens ?? []));
-    const priced = keep.purchasePrice === null ? drops.find((x) => x.purchasePrice !== null) : undefined;
     const kp = `${O}/ingredients/${keep.id}`;
-    demoWrite(kp, {
-      ...demoGet(kp)!, allergens,
-      aliases: [...new Set([...(keep.aliases ?? []), ...drops.flatMap((x) => [x.name, ...(x.aliases ?? [])])])].filter((a) => a !== keep.name).slice(0, 20),
-      allergensConfirmed: keep.allergensConfirmed === true && allergens.length === keep.allergens.length,
-      ...(priced ? { purchasePrice: priced.purchasePrice, purchaseQty: priced.purchaseQty, purchaseUnit: priced.purchaseUnit } : {}),
-    });
+    demoWrite(kp, { ...demoGet(kp)!, ...mergedIngredientPatch(keep, drops) });
     const dropIds = drops.map((x) => x.id);
     let recipes = 0;
     for (const r of demoListDocs(`${O}/recipes`)) {

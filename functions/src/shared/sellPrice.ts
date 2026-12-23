@@ -3,7 +3,7 @@
 // 税込のお店は、入れた税込の値段を税率で割って税抜にして保存し、見せるときに税込へ戻す（仕入れ値の priceTax と同じ考え方）。
 // 税率はお店の既定（持ち帰り8%か店内10%）と、レシピごとの上書き（店内で出すドリンクは10% など）。
 
-import { fromExTax, toExTax, TAX_RATES } from "./cost";
+import { ceilTo, fromExTax, toExTax, TAX_RATES } from "./cost";
 
 export type SellMode = "ex" | "in";
 /** 売価に使う税率（持ち帰り＝軽減税率8%、店内飲食＝10%） */
@@ -67,9 +67,9 @@ export function suggestSell(costPerPiece: number, targetRate: number, mode: Sell
   if (!(targetRate > 0) || !(costPerPiece > 0)) return null;
   const exMin = costPerPiece / targetRate;
   if (mode === "in") {
-    const shown = Math.ceil((exMin * (1 + rate)) / roundTo) * roundTo;
+    const shown = ceilTo(exMin * (1 + rate), roundTo);
     return { ex: toExTax(shown, rate), shown };
   }
-  const ex = Math.ceil(exMin / roundTo) * roundTo;
+  const ex = ceilTo(exMin, roundTo);
   return { ex, shown: ex };
 }

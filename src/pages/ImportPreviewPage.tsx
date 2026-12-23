@@ -8,6 +8,7 @@ import { call } from "../lib/store";
 import { PageHead } from "../components/common/Layout";
 import { ui } from "../components/common/ui";
 import { ImportRecipeCard } from "../components/import/ImportRecipeCard";
+import { sameValue, useUnsaved } from "../components/common/Unsaved";
 import { useConfirm } from "../components/common/ConfirmDialog";
 
 export function ImportPreviewPage() {
@@ -18,6 +19,8 @@ export function ImportPreviewPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const nav = useNavigate();
+  // 結び先を選び直した・外したあと、保存せずに移ると消えるので確かめる
+  const pass = useUnsaved(!!recipes && !!data && data.status === "preview" && canEdit && !sameValue(recipes, data.recipes ?? []));
 
   useEffect(() => {
     if (data && !recipes) setRecipes(data.recipes ?? []);
@@ -38,6 +41,7 @@ export function ImportPreviewPage() {
     setErr("");
     try {
       await call("commitImport", { orgId, importId, recipes });
+      pass();
       nav("/", { replace: true });
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
