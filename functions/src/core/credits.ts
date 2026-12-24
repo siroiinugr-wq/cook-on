@@ -6,11 +6,13 @@
 // 3. AIを呼ぶ
 // 4. 成功：通帳を spent にする（一部だけ成功なら、使わなかった分を返す）／失敗：全額返して refunded にする
 //
+// 5. 関数が時間切れなどで途中で止まると 4 まで進めず、仮押さえのまま残る。次にそのお店がAIを使うときに releaseStuck が返す
+//
 // 画面から送られた金額は使わない。消費量は shared/credits.ts の CREDIT_COST からここで計算する。
 // 無制限の店舗（organizations.unlimited = true、運営がコンソールで付ける）は残高を見ず、0クレジットとして記録する。
 
 import { HttpsError } from "firebase-functions/v2/https";
-import { getFirestore, FieldValue, type Transaction } from "firebase-admin/firestore";
+import { getFirestore, FieldValue, type DocumentSnapshot, type Transaction } from "firebase-admin/firestore";
 import { CREDIT_COST, type CreditAction } from "../shared/credits";
 import { canRunAction, MONEY_ACTIONS } from "../shared/roles";
 import type { Role } from "../shared/types";
@@ -62,6 +64,9 @@ export async function runWithCredits<T>(c: Charge, work: () => Promise<WorkResul
       : "AIを使う許可がまだありません。お店の管理者に、設定のメンバーで「AIを使う」をオンにしてもらってください。");
   }
 
+  // 前に途中で止まった分があれば、残高を見る前に返しておく（失敗しても、今の操作は続ける）
+  await releaseStuck(c.orgId).catch((e) => console.error("途中で止まったクレジットを返せませんでした", c.orgId, e));
+
   // ── 仮押さえ ──
   const replay = await db.runTransaction(async (tx) => {
     const [req, org] = await Promise.all([tx.get(reqRef), tx.get(orgRef)]);
@@ -104,6 +109,8 @@ export async function runWithCredits<T>(c: Charge, work: () => Promise<WorkResul
   const back = charged > 0 ? (c.units - used) * unit : 0;
   const stored = JSON.stringify(out.result ?? null).length <= MAX_STORED_RESULT ? out.result : null;
   await db.runTransaction(async (tx: Transaction) => {
+    // 時間切れとみなしてもう返した分（releaseStuck）は、あとから終わっても引き直さない・二重に返さない
+    if ((await tx.get(ledgerRef)).data()?.status !== "held") return;
     if (back > 0) tx.update(orgRef, { credits: FieldValue.increment(back) });
     tx.update(ledgerRef, {
       status: "spent",
@@ -126,6 +133,7 @@ async function refund(c: Charge, cost: number, ledgerPath: string, reqPath: stri
   console.warn("AIの処理に失敗したのでクレジットを返します", c.action, c.orgId, String((e as Error)?.message ?? e));
   try {
     await db.runTransaction(async (tx) => {
+      if ((await tx.get(db.doc(ledgerPath))).data()?.status !== "held") return; // もう返してある
       if (cost > 0) tx.update(db.doc(`organizations/${c.orgId}`), { credits: FieldValue.increment(cost) });
       tx.update(db.doc(ledgerPath), {
         status: "refunded", amount: 0, refunded: cost, settledAt: FieldValue.serverTimestamp(),
@@ -136,6 +144,39 @@ async function refund(c: Charge, cost: number, ledgerPath: string, reqPath: stri
     // 返金に失敗したら記録だけ残す（通帳の held が残るので、あとで直せる）
     console.error("返金に失敗しました", c.orgId, ledgerPath, err);
   }
+}
+
+/** 仮押さえがこれより古ければ、処理は途中で止まっている（一番長い関数で30分） */
+const STUCK_MS = 35 * 60 * 1000;
+
+/**
+ * 途中で止まったAIの処理の後片付け：仮押さえのままのクレジットを全額返し、「読み取り中」のまま残った取り込みを「失敗」にする。
+ * 決まった時刻に動く関数は増やさず、同じお店が次にAIを使うときに行う（残高が足りるかを見る前なので、足りなくて使えないことは起きない）
+ */
+export async function releaseStuck(orgId: string, now = Date.now()): Promise<number> {
+  const db = getFirestore();
+  const orgRef = db.doc(`organizations/${orgId}`);
+  const old = (d: DocumentSnapshot) => (d.createTime?.toMillis() ?? now) < now - STUCK_MS;
+  const held = (await orgRef.collection("creditLedger").where("status", "==", "held").get()).docs.filter(old);
+  let released = 0;
+  for (const h of held) {
+    await db.runTransaction(async (tx) => {
+      const cur = (await tx.get(h.ref)).data();
+      if (cur?.status !== "held") return;
+      const back = Math.max(0, -Number(cur.amount ?? 0));
+      if (back > 0) tx.update(orgRef, { credits: FieldValue.increment(back) });
+      tx.update(h.ref, { status: "refunded", amount: 0, refunded: back, settledAt: FieldValue.serverTimestamp() });
+      if (cur.requestId) tx.delete(db.doc(`aiRequests/${orgId}_${cur.requestId}`));
+      released += back;
+    });
+  }
+  if (held.some((h) => /^import/.test(String(h.data().action)))) {
+    const imports = (await orgRef.collection("imports").where("status", "==", "parsing").get()).docs.filter(old);
+    // 読み取りがちょうど終わっていたら（preview）変えない
+    await Promise.all(imports.map((d) => d.ref.update({ status: "failed", error: "時間がかかりすぎて止まりました。" }, { lastUpdateTime: d.updateTime }).catch(() => undefined)));
+  }
+  if (held.length) console.warn("途中で止まったAIの処理を片付けました", orgId, held.length, released);
+  return released;
 }
 
 /** 画面に出す文は日本語の一文にする。AIの料金やトークンなど運営側の事情は書かない */

@@ -53,9 +53,10 @@ export function ImportPhotosPage() {
         exec: async () => {
           const failed = await tray.sendAll();
           if (failed) throw new Error(`${failed}枚を送れませんでした。電波の良い場所で、もう一度「読み取る」を押してください。クレジットは使われていません。`);
-          const paths = tray.items.map((i) => sent.current.get(i.id)).filter((p): p is string => !!p);
-          const res = await call<{ importId: string }>("parseImportPhotos", { orgId, batchId: batch.current, paths, requestId: newRequestId() }, 1_800_000);
-          tray.clearSent();
+          const ids = tray.items.map((i) => i.id).filter((id) => sent.current.has(id));
+          const paths = ids.map((id) => sent.current.get(id)!);
+          const res = await call<{ importId: string; failedChunks?: number[] }>("parseImportPhotos", { orgId, batchId: batch.current, paths, requestId: newRequestId() }, 1_800_000);
+          tray.clearSent((res.failedChunks ?? []).map((n) => ids[n]));
           batch.current = newRequestId();
           sent.current.clear();
           return res;

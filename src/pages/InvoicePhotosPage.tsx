@@ -114,9 +114,10 @@ export function InvoicePhotosPage() {
         exec: async () => {
           const failed = await tray.sendAll();
           if (failed) throw new Error(`${failed}枚を送れませんでした。電波の良い場所で、もう一度押してください。クレジットは使われていません。`);
-          const paths = tray.items.map((i) => sent.current.get(i.id)).filter((p): p is string => !!p);
-          const res = await call<{ lines: InvoiceLine[]; read: number; photos: number }>("readInvoices", { orgId, batchId: batch.current, paths, requestId: newRequestId() });
-          tray.clearSent();
+          const ids = tray.items.map((i) => i.id).filter((id) => sent.current.has(id));
+          const paths = ids.map((id) => sent.current.get(id)!);
+          const res = await call<{ lines: InvoiceLine[]; read: number; photos: number; failed?: number[] }>("readInvoices", { orgId, batchId: batch.current, paths, requestId: newRequestId() });
+          tray.clearSent((res.failed ?? []).map((n) => ids[n]));
           batch.current = newRequestId();
           sent.current.clear();
           return res;
@@ -125,7 +126,7 @@ export function InvoicePhotosPage() {
       if (!r) return;
       const [got, skippedN] = fresh(r.lines, 0.5);
       setRows((cur) => [...cur, ...got]);
-      setMsg(`${r.read}枚から${r.lines.length}行を読み取りました${ignoreNote(skippedN)}${r.read < r.photos ? `（${r.photos - r.read}枚は読めず、その分のクレジットは使っていません）` : ""}。結び先と値段を確かめて「反映」を押してください。`);
+      setMsg(`${r.read}枚から${r.lines.length}行を読み取りました${ignoreNote(skippedN)}${r.read < r.photos ? `（${r.photos - r.read}枚は読めなかったので、上の一覧に残しました。その分のクレジットは使っていません）` : ""}。結び先と値段を確かめて「反映」を押してください。`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {

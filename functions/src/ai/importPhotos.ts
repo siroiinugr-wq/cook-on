@@ -84,13 +84,12 @@ export const parseImportPhotos = onCall(
         await ref.update({ status: "failed", error: "写真を読み取れませんでした。" });
         throw new HttpsError("internal", "写真を読み取れませんでした。クレジットは使われていません。");
       }
-      // 1枚でも読めたら写真は消す（全部失敗のときは残して、同じ写真でもう一度押せるようにする）
-      await Promise.all(paths.map((p: string) => bucket.file(p).delete().catch(() => undefined)));
-
       const preview = await buildPreview(orgId, answers);
       usage = addUsage(usage, preview.usage);
       const used = paths.length - failed.length;
       await ref.update({ status: "preview", recipes: preview.recipes, failedChunks: failed, creditsUsed: used });
+      // 写真を消すのは、読み取った結果を保存してから。読めなかった写真は端末の一覧に残り、次に読むとき送り直す（全部失敗のときはここまで来ない）
+      await Promise.all(paths.map((p: string) => bucket.file(p).delete().catch(() => undefined)));
       return { result: { importId: ref.id, recipes: preview.recipes.length, failedChunks: failed }, usage, usedUnits: used };
     });
   },

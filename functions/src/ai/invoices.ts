@@ -79,6 +79,8 @@ export const readInvoices = onCall({ region: REGION, memory: "1GiB", timeoutSeco
     let usage: Usage = { in: 0, out: 0 };
     const lines: InvoiceLine[] = [];
     let ok = 0;
+    /** 読めなかった写真の番号（0始まり）。画面はその写真だけ一覧に残す */
+    const failed: number[] = [];
     for (let i = 0; i < paths.length; i += PARALLEL) {
       await Promise.all(paths.slice(i, i + PARALLEL).map(async (p: string, j: number) => {
         const photo = i + j;
@@ -109,6 +111,7 @@ export const readInvoices = onCall({ region: REGION, memory: "1GiB", timeoutSeco
             });
           }
         } catch (e) {
+          failed.push(photo);
           console.warn("レシートを読めませんでした", orgId, photo, String((e as Error)?.message ?? e));
         }
       }));
@@ -116,7 +119,7 @@ export const readInvoices = onCall({ region: REGION, memory: "1GiB", timeoutSeco
     if (!ok) throw new HttpsError("internal", "写真を読み取れませんでした。クレジットは使われていません。");
     await Promise.all(paths.map((p: string) => bucket.file(p).delete().catch(() => undefined)));
     usage = await attachGlobals(orgId, lines, usage);
-    return { result: { lines, read: ok, photos: paths.length }, usage, usedUnits: ok };
+    return { result: { lines, read: ok, photos: paths.length, failed }, usage, usedUnits: ok };
   });
 });
 

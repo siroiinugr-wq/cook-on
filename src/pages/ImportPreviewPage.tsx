@@ -1,7 +1,7 @@
 // 取り込みのプレビュー：読み取った結果を確かめ、材料の結びつきを直してから保存する（保存前は何も変わらない）
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { matchLevel, type ImportDoc, type ParsedRecipe } from "@shared/importTypes";
+import { matchLevel, SAVING_STUCK_MS, type ImportDoc, type ParsedRecipe } from "@shared/importTypes";
 import { useOrgCtx } from "../contexts/OrgContext";
 import { useDoc } from "../hooks/useData";
 import { call } from "../lib/store";
@@ -30,7 +30,9 @@ export function ImportPreviewPage() {
   if (!data || !recipes) return <p className="py-10 text-center">取り込みが見つかりません。<Link to="/import" className="underline">戻る</Link></p>;
 
   const saved = data.status === "saved";
-  const readOnly = saved || !canEdit || data.status === "saving";
+  // 保存の途中で止まったもの（時間切れなど）は、もう一度保存できる
+  const stuck = data.status === "saving" && Date.now() - (data.savingAt ?? 0) > SAVING_STUCK_MS;
+  const readOnly = saved || !canEdit || (data.status === "saving" && !stuck);
   const active = recipes.filter((r) => !r.skip);
   const items = active.flatMap((r) => r.items);
   const count = { ok: 0, check: 0, new: 0 };
@@ -56,7 +58,7 @@ export function ImportPreviewPage() {
       {data.failedChunks?.length > 0 && (
         <p className="rounded-xl bg-warn-soft p-3 text-sm text-warn-strong">
           {data.photos
-            ? `${data.failedChunks.map((n) => n + 1).join("・")}枚目の写真が読み取れませんでした。その分のクレジットは使われていません。足りないレシピは、その写真だけ撮り直して読み取ってください。`
+            ? `${data.failedChunks.map((n) => n + 1).join("・")}枚目の写真が読み取れませんでした。その分のクレジットは使われていません。「写真から取り込む」の一覧に残してあるので、そのままもう一度読むか、撮り直してください。`
             : `一部（${data.failedChunks.length}か所）が読み取れませんでした。その分のクレジットは使われていません。足りないレシピは、その部分だけ貼り付けてもう一度読み取ってください。`}
         </p>
       )}
@@ -72,6 +74,7 @@ export function ImportPreviewPage() {
           <div className="rounded-xl bg-sand p-2 text-muted"><b className="block text-lg">{count.new}</b>新しく作る</div>
         </div>
       )}
+      {stuck && <p className="rounded-xl bg-warn-soft p-3 text-sm text-warn-strong">前の保存が途中で止まっています。もう一度「この内容で保存」を押してください（同じレシピが二重にはなりません）。</p>}
       {!saved && <p className="text-xs text-muted">黄色の行は、右の欄で正しい材料を選び直せます。チェックを外したレシピは取り込みません。新しく作る材料は、あとで仕入れ値を入れてください。</p>}
       <div className="space-y-2">
         {recipes.map((r, i) => (
