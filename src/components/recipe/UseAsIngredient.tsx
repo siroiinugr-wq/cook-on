@@ -1,6 +1,7 @@
 // 「このレシピを材料として使う」：りんごのキャラメリゼ・クレームダマンド・タルト生地のように、お店で作ってほかのレシピに使うもの。
 // 材料（Ingredient.madeFrom＝このレシピ）を作るか、同じ名前の材料があればこのレシピに結ぶ。
 // 値段（材料の合計÷できあがりの重さ）・アレルゲンは画面が入れ、成分（100gあたり）はサーバーが成分表から入れる（shared/madeFrom.ts・recipes/madeFrom.ts）
+import { ErrorNote } from "../common/Help";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { madeFromCandidates, madeFromPatch } from "@shared/madeFrom";
@@ -71,7 +72,7 @@ export function UseAsIngredient({ orgId, uid, recipe, ings, canEdit }: {
       ) : (
         <button disabled={busy} onClick={() => go(null)} className={`w-full ${ui.secondary}`}>{busy ? "作っています…" : `材料「${recipe.name}」を作る`}</button>
       )}
-      {err && <p className="text-xs text-ng">{err}</p>}
+      <ErrorNote err={err} />
     </section>
   );
 }

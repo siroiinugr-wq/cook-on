@@ -2,6 +2,7 @@
 // 表の写真は商品の画像として保存するだけ（AIに渡さないのでクレジットを使わない）。
 // AIの下書きは「たたき台」で、パッケージと見比べて直してから登録する。
 // 登録するとお店の材料に入る。お店の設定（shareProducts）がオンなら、みんなの既製品データベースにも入る（初めてのときに1回だけ聞く）
+import { ErrorNote } from "../common/Help";
 import { useState } from "react";
 import { useKept } from "../../hooks/useKept";
 import { KeptNotice } from "../common/KeptNotice";
@@ -155,7 +156,7 @@ export function ProductForm({ onClose, onDone, from }: { onClose: () => void; on
             ))}
           </div>
         </div>
-        {err && <p className="text-sm text-ng">{err}</p>}
+        <ErrorNote err={err} />
         <button disabled={busy || !maker.trim() || !productName.trim() || !text.trim()} onClick={submit} className={`w-full ${ui.primary}`}>登録する</button>
         <p className="text-xs text-muted">{org.settings.shareProducts === false ? "お店の材料にだけ入ります（設定の画面で、みんなの一覧にも入れるようにできます）。" : "みんなの一覧に入れた内容は、ほかのお店も見られます。お店の名前は出ません。"}</p>
       </div>

@@ -1,6 +1,7 @@
 // よく使う工程：名前を付けて保存し（1つでも、いくつかまとめてでも）、レシピの編集ですぐ呼び出す。
 // 保存先は organizations/{orgId}/stepTemplates（お店のみんなで使える）。写真は orgs/{orgId}/recipes/_steps/
 // レシピに入れた工程は「どのよく使う工程の何番目か」を覚えているので、あとでよく使う工程を直すと、使っているレシピに反映できる。
+import { ErrorNote } from "../../common/Help";
 import { useState } from "react";
 import { SheetSaveBar, sameValue } from "../../common/Unsaved";
 import { recipesUsingTemplate } from "@shared/steps";
@@ -107,7 +108,7 @@ export function SaveTemplateSheet({ orgId, uid, steps, onSaved, onClose }: {
           <input className={ui.input} value={name} maxLength={40} placeholder="例：バターと砂糖をすり混ぜる" onChange={(e) => setName(e.target.value)} autoFocus /></label>
         <ol className="list-decimal space-y-1 rounded-xl bg-sand p-3 pl-8 text-sm">{clean.map((s, i) => <li key={i}>{s.text}{s.photoPath ? " 📷" : ""}</li>)}</ol>
         <p className="text-xs text-muted">あとでこのよく使う工程を直すと、入れたレシピにまとめて反映できます。</p>
-        {err && <p className="text-sm text-ng">{err}</p>}
+        <ErrorNote err={err} />
         <button disabled={busy || !name.trim() || !clean.length} onClick={save} className={`w-full ${ui.primary}`}>{busy ? "保存しています…" : "保存する"}</button>
       </div>
     </Sheet>
@@ -189,7 +190,7 @@ function EditTemplateSheet({ orgId, uid, template, recipes, currentRecipeId, onS
           </div>
         ))}
         {rows.length < 20 && <button className={`w-full ${ui.secondary} py-2 text-sm`} onClick={() => setRows([...rows, { text: "", photo: "" }])}>＋ 工程を足す</button>}
-        {err && <p className="text-sm text-ng">{err}</p>}
+        <ErrorNote err={err} />
         <SheetSaveBar dirty={dirty} busy={busy !== -2} disabled={!name.trim() || !clean.length} onSave={save} />
       </div>
     </Sheet>

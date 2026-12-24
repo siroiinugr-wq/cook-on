@@ -1,4 +1,5 @@
 // はじめに：店舗を作る（店舗名と、目標の原価率）。AI経理の OnboardingPage と同じ流れ
+import { ErrorNote } from "../components/common/Help";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { DEFAULT_TARGET_RATE } from "@shared/cost";
@@ -47,7 +48,7 @@ export function OnboardingPage({ onCreated, canGoBack = false }: { onCreated?: (
         </div>
         <span className="text-xs text-muted">お菓子なら25〜35%がよくある目安です。超えたレシピにお知らせが出ます。</span>
       </label>
-      {error && <p className="text-ng">{error}</p>}
+      <ErrorNote err={error} />
       <button disabled={!name.trim() || busy} onClick={create} className={`sticky bottom-4 w-full ${ui.primary}`}>
         {busy ? "作っています…" : "はじめる"}
       </button>

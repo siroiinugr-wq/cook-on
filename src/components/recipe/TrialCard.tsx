@@ -5,11 +5,13 @@ import type { Recipe } from "@shared/types";
 import { call } from "../../lib/store";
 import { ui } from "../common/ui";
 import { SaveBar, useUnsaved } from "../common/Unsaved";
+import { ErrorNote } from "../common/Help";
 
 export function TrialCard({ orgId, recipe, canEdit }: { orgId: string; recipe: Recipe; canEdit: boolean }) {
   const [note, setNote] = useState(recipe.trialNote ?? "");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
   // ほかの端末で書いたメモが届いたら入れ直す（自分が打っている途中は上書きしない）
   const [base, setBase] = useState(recipe.trialNote ?? "");
   useEffect(() => {
@@ -26,11 +28,12 @@ export function TrialCard({ orgId, recipe, canEdit }: { orgId: string; recipe: R
   async function send(p: { trial: boolean; trialNote?: string }, done: string) {
     setBusy(true);
     setMsg("");
+    setErr("");
     try {
       await call("setRecipeTrial", { orgId, recipeId: recipe.id, ...p });
       setMsg(done);
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : "保存できませんでした。");
+      setErr(e instanceof Error ? e.message : "保存できませんでした。");
     } finally {
       setBusy(false);
     }
@@ -43,7 +46,7 @@ export function TrialCard({ orgId, recipe, canEdit }: { orgId: string; recipe: R
         <p className="text-xs text-muted">印を付けると、一覧の「試作」にまとまり、次に直したいこと（甘さ・焼き時間など）をメモできます。</p>
         {recipe.trialNote && <p className="whitespace-pre-wrap rounded-xl bg-sand p-2 text-xs text-ink-soft">前の試作のメモ：{recipe.trialNote}</p>}
         <button disabled={busy} className={`w-full ${ui.secondary}`} onClick={() => send({ trial: true }, "")}>試作の印を付ける</button>
-        {msg && <p className="text-xs text-ng">{msg}</p>}
+        <ErrorNote err={err} />
       </section>
     );
   }
@@ -67,6 +70,7 @@ export function TrialCard({ orgId, recipe, canEdit }: { orgId: string; recipe: R
         </>
       ) : <p className="whitespace-pre-wrap">{recipe.trialNote || "メモはまだありません。"}</p>}
       {msg && <p className="text-xs text-ink-soft">{msg}</p>}
+      <ErrorNote err={err} />
       <SaveBar nav show={dirty} busy={busy} onSave={() => send({ trial: true, trialNote: note }, "メモを保存しました。")} label="メモを保存" note="試作のメモを書きました（まだ保存していません）" />
     </section>
   );

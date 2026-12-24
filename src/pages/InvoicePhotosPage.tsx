@@ -1,5 +1,6 @@
 // レシート・納品書から仕入れ値を入れる：撮る → まとめて読み取る（1枚1クレジット）→ 明細ごとにお店の材料を確かめて反映。
 // 撮影と一覧は「写真から取り込み」と同じ部品（一覧はお店ごと・この画面専用にためる）。値段が変わると原価の計算し直しと値段の記録は材料のトリガが行う
+import { ErrorNote } from "../components/common/Help";
 import { shopNameFor } from "@shared/mext";
 import { Link } from "react-router-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -333,7 +334,7 @@ export function InvoicePhotosPage() {
           {busy ? (tray.progress || "読み取っています…") : `${count}枚を読み取る`}{!busy && <CostTag credits={credits} />}
         </button>
       )}
-      {err && <p className="rounded-xl bg-ng-soft p-3 text-sm text-ng-strong">{err}</p>}
+      <ErrorNote err={err} />
       {msg && <p className="text-sm text-ink-soft">{msg}</p>}
 
       {rows.length > 0 && (

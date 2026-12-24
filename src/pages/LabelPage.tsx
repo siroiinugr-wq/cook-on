@@ -1,5 +1,6 @@
 // 食品表示ラベル：材料の重い順・添加物は「／」のあと・アレルゲンの一括表示を自動で作り、ラベル用紙の大きさで印刷する。
 // 最終的な表示の責任はお店にあるので、自動で作った文は必ず直せるようにし、確かめてほしい点を並べて出す
+import { FirstVisitHint, ScreenHelpButton } from "../components/common/Help";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { chilledExpiryHint, labelMissing, LABEL_PAPERS, paperOf, type LabelInfo } from "@shared/label";
@@ -111,7 +112,9 @@ export function LabelPage() {
       <div className="no-print flex items-center gap-2">
         <Link to={`/recipes/${recipe!.id}`} className="-ml-2 rounded-lg p-1.5 text-muted" aria-label="戻る"><Icon name="back" /></Link>
         <h1 className="flex-1 font-serif text-2xl">ラベル：{recipe!.name}</h1>
+        <ScreenHelpButton />
       </div>
+      <FirstVisitHint />
 
       <div className="no-print space-y-4">
         <div className="flex justify-center rounded-2xl bg-sand p-4"><LabelSheet d={data} w={paper.w} h={paper.h} /></div>

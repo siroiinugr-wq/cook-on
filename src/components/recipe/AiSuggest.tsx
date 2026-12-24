@@ -1,4 +1,5 @@
 // AIに相談：原価を下げる案／この材料で作れる新しい商品の案。案を出すだけで、レシピは書き換えない（決めるのは人）
+import { ErrorNote } from "../common/Help";
 import { useState } from "react";
 import { useKept } from "../../hooks/useKept";
 import { KeptNotice } from "../common/KeptNotice";
@@ -53,7 +54,7 @@ export function AiSuggest({ orgId, recipeId, credits }: { orgId: string; recipeI
       <button onClick={ask} disabled={busy} className={`w-full ${ui.primary}`}>
         {busy ? "考えています…" : "相談する"}<CostTag credits={cost} />
       </button>
-      {err && <p className="text-sm text-ng">{err}</p>}
+      <ErrorNote err={err} />
       {ideas && (
         <div className="space-y-2">
           <KeptNotice at={keptAt} onDrop={dropKept} what="相談の答え" />

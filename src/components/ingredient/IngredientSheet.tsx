@@ -1,4 +1,5 @@
 // 材料の登録・編集。仕入れ値を変えると、使っているレシピの原価が自動で計算し直され、目標を超えたらお知らせが出る
+import { ErrorNote } from "../common/Help";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SheetSaveBar, sameValue, useUnsaved } from "../common/Unsaved";
 import { Link } from "react-router-dom";
@@ -250,7 +251,7 @@ export function IngredientSheet({ orgId, uid, ing, usedIn, usedBy = [], recipes 
             )}
           </div>
         )}
-        {err && <p className="text-sm text-ng">{err}</p>}
+        <ErrorNote err={err} />
         <SheetSaveBar dirty={dirty} busy={busy} disabled={!d.name.trim()} onSave={save} note={!d.name.trim() ? "名前を入れると保存できます" : undefined} />
         {ing && <button onClick={remove} className={`w-full ${ui.quiet} text-ng`}>この材料を消す</button>}
       </div>

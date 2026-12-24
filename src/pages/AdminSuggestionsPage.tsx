@@ -1,5 +1,6 @@
 // 運営：共有の材料の精査。お店の提案（呼び方・アレルゲン・仕入れ値・新しい材料）と、AIが Google 検索で調べた値段（出典つき）を、1件ずつ採用・却下する。
 // 採用した分だけ globalIngredients に入る（reviewSuggestion）。見られるのは operators/{uid} がある人だけ（ルールと関数の両方で確かめる）
+import { ErrorNote } from "../components/common/Help";
 import { NUTRIENT_LABELS } from "@shared/mext";
 import { useState } from "react";
 import { allergenName, type AllergenId } from "@shared/allergens";
@@ -151,7 +152,7 @@ function Card({ s }: { s: GlobalSuggestion }) {
       {/* Google 検索の結果を見せるときは「検索の候補」も出す決まり（グラウンディングの利用条件） */}
       <WebSources searchHtml={s.searchHtml} />
       {s.labelName && <p className="text-xs text-muted">お店のラベルの名前：{s.labelName}</p>}
-      {err && <p className="text-sm text-ng">{err}</p>}
+      <ErrorNote err={err} />
       <div className="grid grid-cols-2 gap-2">
         <button disabled={busy} onClick={() => decide(false)} className={ui.secondary}>却下</button>
         <button disabled={busy || (s.kind === "new" && !name.trim())} onClick={() => decide(true)} className={ui.primary}>{busy ? "保存しています…" : "採用"}</button>
