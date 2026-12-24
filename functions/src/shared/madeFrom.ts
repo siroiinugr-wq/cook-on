@@ -1,24 +1,30 @@
 // 自家製の材料（タルト生地・クレームダマンド・クランブルなど）を、それを作るレシピに結ぶ（Ingredient.madeFrom）。
-// 結ぶと、材料の値段（レシピの材料の合計を、材料の合計の重さで割る）とアレルゲン（レシピの材料のアレルゲン）がレシピから入る。
+// 結ぶと、材料の値段（レシピの材料の合計を、できあがりの重さか材料の合計の重さで割る）とアレルゲン（レシピの材料のアレルゲン）がレシピから入る。
 // レシピを直す・レシピの材料の値段が変わると、サーバー（recipes/madeFrom.ts の syncMadeFrom）が入れ直す。
 import { sortAllergens } from "./allergens";
 import { calcCost, round2 } from "./cost";
 import { toMatchKey } from "./matchKey";
 import { missingNutrients, LABEL_NUTRIENTS } from "./nutrition";
-import type { Ingredient, RecipeItem } from "./types";
+import type { Ingredient, RecipeItem, RecipeYield } from "./types";
 import { toGrams } from "./units";
 
 export type MadeFromPatch = Pick<Ingredient, "allergens" | "allergensConfirmed" | "purchasePrice" | "purchaseQty" | "purchaseUnit" | "priceTax" | "priceSource">
   & Partial<Pick<Ingredient, "nutrition" | "nutritionMissing">>;
+
+/** 自家製の材料を作るレシピのうち、計算に使うところ */
+export interface MadeRecipe { items: RecipeItem[]; yield?: Pick<RecipeYield, "finishedGrams"> }
+
+/** できあがり全部の重さ（りんごのキャラメリゼなど、煮詰めて減ったあと）。入れていなければ null */
+const finished = (y: MadeRecipe["yield"]) => (y?.finishedGrams && y.finishedGrams > 0 ? y.finishedGrams : null);
 
 /** 材料の100gあたりの成分（kcal・protein・fat・carbohydrate・salt）。自家製なら材料の nutrition、ほかは結んだ共有の材料（成分表）から */
 export type NutritionOf = (ing: Ingredient) => Record<string, number> | null | undefined;
 
 /**
  * 中身の材料の成分（100gあたり）から、自家製の材料の100gあたりの成分を出す。
- * 重さは値段と同じく「材料の合計の重さ」（焼く・煮詰めるで減る分は見ない）。成分の分からない行は 0 として足し、行数を missing に返す
+ * 重さは値段と同じく、できあがり全部の重さ（yield.finishedGrams）。入れていなければ材料の合計（焼く・煮詰めるで減る分は見ない）。成分の分からない行は 0 として足し、行数を missing に返す
  */
-export function madeFromNutrition(items: RecipeItem[], ingById: Map<string, Ingredient>, nutOf: NutritionOf): { nutrition: Record<string, number> | null; missing: number } {
+export function madeFromNutrition({ items, yield: y }: MadeRecipe, ingById: Map<string, Ingredient>, nutOf: NutritionOf): { nutrition: Record<string, number> | null; missing: number } {
   const sum: Record<string, number> = {};
   let grams = 0;
   let missing = 0;
@@ -40,20 +46,21 @@ export function madeFromNutrition(items: RecipeItem[], ingById: Map<string, Ingr
     for (const k of keys) sum[k] = (sum[k] ?? 0) + (n[k] * g) / 100;
   }
   if (!known || grams <= 0) return { nutrition: null, missing };
-  return { nutrition: Object.fromEntries(Object.entries(sum).map(([k, v]) => [k, Math.round((v / grams) * 100 * 100) / 100])), missing };
+  return { nutrition: Object.fromEntries(Object.entries(sum).map(([k, v]) => [k, Math.round((v / (finished(y) ?? grams)) * 100 * 100) / 100])), missing };
 }
 
 /**
  * レシピから、自家製の材料に入れる値。値段は材料の値段がそろっているときだけ（足りなければ null＝計算に入らない）。
  * nutOf を渡すと成分（100gあたり）も入れる（サーバーが共有の材料の成分を読んで渡す。画面は値段とアレルゲンだけ）
  */
-export function madeFromPatch(items: RecipeItem[], ingById: Map<string, Ingredient>, nutOf?: NutritionOf): MadeFromPatch & { missing: number } {
+export function madeFromPatch(recipe: MadeRecipe, ingById: Map<string, Ingredient>, nutOf?: NutritionOf): MadeFromPatch & { missing: number } {
+  const { items } = recipe;
   const r = calcCost(items, ingById);
   const ids = [...new Set(items.map((i) => i.ingredientId).filter((x): x is string => !!x))];
   const allergens = sortAllergens(ids.flatMap((id) => ingById.get(id)?.allergens ?? []));
   // 中身の材料がすべて結ばれて、すべてアレルゲンを確かめてあれば「確認済み」
   const confirmed = items.every((it) => !it.name.trim() || (!!it.ingredientId && ingById.get(it.ingredientId)?.allergensConfirmed === true));
-  const grams = Math.round(r.totalGrams);
+  const grams = Math.round(finished(recipe.yield) ?? r.totalGrams);
   return {
     allergens,
     allergensConfirmed: confirmed,
@@ -62,7 +69,7 @@ export function madeFromPatch(items: RecipeItem[], ingById: Map<string, Ingredie
     purchaseUnit: "g",
     priceTax: 0,
     priceSource: null,
-    ...(nutOf ? (({ nutrition, missing }) => ({ nutrition, nutritionMissing: missing }))(madeFromNutrition(items, ingById, nutOf)) : {}),
+    ...(nutOf ? (({ nutrition, missing }) => ({ nutrition, nutritionMissing: missing }))(madeFromNutrition(recipe, ingById, nutOf)) : {}),
     missing: r.missing,
   };
 }
@@ -134,7 +141,7 @@ export const HOMEMADE_CATEGORY = "自家製材料";
  * 中身のレシピが読めていない材料・入れ子が輪になっている材料は、保存してある値のまま。計算はサーバーの syncMadeFrom と同じ madeFromNutrition
  */
 export function withLiveMadeFrom(
-  ingById: Map<string, Ingredient>, recipeById: Map<string, { items: RecipeItem[] }>, nutOf: NutritionOf,
+  ingById: Map<string, Ingredient>, recipeById: Map<string, MadeRecipe>, nutOf: NutritionOf,
 ): Map<string, Ingredient> {
   const out = new Map(ingById);
   const done = new Set<string>();
@@ -156,7 +163,7 @@ export function withLiveMadeFrom(
     const loop = recipe.items.some((it) => it.ingredientId && (visiting.has(it.ingredientId) || stale.has(it.ingredientId)));
     visiting.delete(id);
     if (loop) { stale.add(id); done.add(id); return; }
-    const { nutrition, missing } = madeFromNutrition(recipe.items, out, live);
+    const { nutrition, missing } = madeFromNutrition(recipe, out, live);
     out.set(id, { ...ing, nutrition, nutritionMissing: missing });
     done.add(id);
   };

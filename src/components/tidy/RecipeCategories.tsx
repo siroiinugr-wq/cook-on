@@ -72,7 +72,7 @@ export function RecipeCategories({ orgId, uid, recipes, ings, credits }: {
       for (const r of changed.filter((x) => value(x).component && !linked.has(x.id))) {
         const uses = new Set(r.ingredientIds ?? []);
         const same = ings.list.find((i) => !i.madeFrom && !uses.has(i.id) && madeFromCandidates(i, [r]).length > 0);
-        const { missing: _m, ...p } = madeFromPatch(r.items, ings.byId);
+        const { missing: _m, ...p } = madeFromPatch(r, ings.byId);
         if (same) await saveDoc(`organizations/${orgId}/ingredients/${same.id}`, { madeFrom: r.id, ...p });
         else await createIngredient(orgId, uid, { name: r.name, madeFrom: r.id, ...p });
         made++;

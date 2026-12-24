@@ -152,19 +152,19 @@ describe("一部だけ入れた成分（2026-12-19：熱量だけで0gのラベ�
   it("仕込み2段：中の粉が熱量だけなら、生地も外側のレシピもラベルに出ない", () => {
     const flour = ing("粉", { kcal: 350 });
     // サーバーが自家製の材料に入れる値（madeFromNutrition）を、同じ計算で作る
-    const inner = madeFromNutrition([item("粉", 100)], new Map([["粉", flour]]), nutOf);
+    const inner = madeFromNutrition({ items: [item("粉", 100)] }, new Map([["粉", flour]]), nutOf);
     expect(inner.missing).toBe(1);
     const dough = { id: "生地", name: "生地", madeFrom: "r_dough", nutrition: inner.nutrition, nutritionMissing: inner.missing } as unknown as Ingredient;
-    const mid = madeFromNutrition([item("生地", 200)], new Map([["生地", dough]]), nutOf);
+    const mid = madeFromNutrition({ items: [item("生地", 200)] }, new Map([["生地", dough]]), nutOf);
     expect(mid.missing).toBe(1);
     const cream = { id: "クリーム", name: "クリーム", madeFrom: "r_cream", nutrition: mid.nutrition, nutritionMissing: mid.missing } as unknown as Ingredient;
     const r = recipeNutrition([item("クリーム", 50)], new Map([["クリーム", cream]]), nutOf, { pieces: 1 });
     expect(nutritionLabelText(r)).toBeNull();
     expect(ingredientNutritionGap(cream, nutOf)).not.toBeNull();
     // 中の粉に5つそろえると、外側まで出る
-    const fixed = madeFromNutrition([item("粉", 100)], new Map([["粉", ing("粉", full)]]), nutOf);
+    const fixed = madeFromNutrition({ items: [item("粉", 100)] }, new Map([["粉", ing("粉", full)]]), nutOf);
     const dough2 = { ...dough, nutrition: fixed.nutrition, nutritionMissing: fixed.missing } as Ingredient;
-    const mid2 = madeFromNutrition([item("生地", 200)], new Map([["生地", dough2]]), nutOf);
+    const mid2 = madeFromNutrition({ items: [item("生地", 200)] }, new Map([["生地", dough2]]), nutOf);
     const cream2 = { ...cream, nutrition: mid2.nutrition, nutritionMissing: mid2.missing } as Ingredient;
     const r2 = recipeNutrition([item("クリーム", 50)], new Map([["クリーム", cream2]]), nutOf, { pieces: 1 });
     expect(r2.perPiece?.kcal).toBeCloseTo(175);

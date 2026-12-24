@@ -60,7 +60,7 @@ export function sanitizeRecipe(raw: unknown): RecipeInput | string {
     tags: [...new Set((Array.isArray(r.tags) ? r.tags : []).map((t) => str(t, RECIPE_LIMITS.tag)).filter(Boolean))].slice(0, RECIPE_LIMITS.tags),
     items,
     steps,
-    yield: { pieces: pieces && pieces > 0 ? pieces : 1, gramsPerPiece: num(y.gramsPerPiece) },
+    yield: { pieces: pieces && pieces > 0 ? pieces : 1, gramsPerPiece: num(y.gramsPerPiece), ...(num(y.finishedGrams) ? { finishedGrams: num(y.finishedGrams) } : {}) },
     sellingPrice: price !== null && price > 0 ? price : null,
     sellingTaxRate: cleanSellRate(r.sellingTaxRate),
     targetCostRate: target !== null && target > 0 && target < 1 ? target : null,

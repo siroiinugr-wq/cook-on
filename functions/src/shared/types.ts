@@ -85,8 +85,10 @@ export interface RecipeStep {
 /** 仕上がり：1ロットで何個できるか */
 export interface RecipeYield {
   pieces: number;
-  /** 1個あたりの重さ（ラベルの内容量。無ければ材料の合計から計算） */
+  /** 焼き上がり1個の重さ（ラベルの内容量・100gあたりの栄養成分。無ければ材料の合計から計算） */
   gramsPerPiece?: number | null;
+  /** できあがり全部の重さ g（自家製の材料のレシピ用。煮詰める・焼くで減ったあと）。無ければ材料の合計 */
+  finishedGrams?: number | null;
 }
 
 export interface CostCache {

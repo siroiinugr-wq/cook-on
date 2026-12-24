@@ -57,7 +57,7 @@ export async function syncMadeFrom(orgId: string, recipeIds: string[], onlyIngre
       const ing = it.ingredientId ? ingById.get(it.ingredientId) : undefined;
       return ing && !ing.nutrition && ing.globalRef ? [ing.globalRef] : [];
     }), nutCache);
-    const { missing: _missing, ...patch } = madeFromPatch(input.items, ingById, nutOf);
+    const { missing: _missing, ...patch } = madeFromPatch(input, ingById, nutOf);
     if (!madeFromChanged(t.data, patch)) continue;
     await db.doc(`${org}/ingredients/${t.id}`).update(patch);
     wrote += 1;

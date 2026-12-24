@@ -25,7 +25,7 @@ export function HomemadeLinks({ orgId, rows, hinted, ingById, linked }: {
     let done = 0;
     try {
       for (const { ing, recipe } of rows.filter((x) => !skip.has(x.ing.id))) {
-        const { missing: _m, ...p } = madeFromPatch(recipe.items, ingById);
+        const { missing: _m, ...p } = madeFromPatch(recipe, ingById);
         await saveDoc(`organizations/${orgId}/ingredients/${ing.id}`, { madeFrom: recipe.id, ...p });
         done += 1;
       }
@@ -54,7 +54,7 @@ export function HomemadeLinks({ orgId, rows, hinted, ingById, linked }: {
     <div className="space-y-3">
       <p className="text-xs text-muted">
         タルト生地・クレームダマンド・りんごのキャラメリゼのように、お店で作ってほかのレシピに使う材料です。作るレシピに結ぶと、
-        値段（材料の合計÷重さ）・アレルゲン（中身の材料の分）・成分（中身の成分表から100gあたり）がレシピから入り、gで計算できるようになります。
+        値段（材料の合計÷できあがりの重さ）・アレルゲン（中身の材料の分）・成分（中身の成分表から100gあたり）がレシピから入り、gで計算できるようになります。
         レシピに材料が無いときは、レシピの画面の「このレシピを材料として使う」から作れます。
       </p>
       {!rows.length && !hinted.length && <p className="text-sm text-muted">新しく結ぶ材料はありません。</p>}
@@ -62,7 +62,7 @@ export function HomemadeLinks({ orgId, rows, hinted, ingById, linked }: {
         <>
           <ul className="divide-y divide-line">
             {rows.map(({ ing, recipe, partial }) => {
-              const p = madeFromPatch(recipe.items, ingById);
+              const p = madeFromPatch(recipe, ingById);
               const off = skip.has(ing.id);
               return (
                 <li key={ing.id} className={`space-y-0.5 py-2 text-sm ${off ? "opacity-50" : ""}`}>

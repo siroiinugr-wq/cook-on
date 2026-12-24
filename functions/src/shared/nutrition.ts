@@ -1,5 +1,6 @@
 // レシピの栄養成分（1個あたり・100gあたり）。材料の100gあたりの成分 × 使った重さ を足して、できあがりの個数で割る。
-// 焼くと水分が飛んで軽くなるが、成分の合計は変わらないので「1個あたり」は合計÷個数で出す（100gあたりは、1個の重さが入っていればそれで割る）。
+// 焼くと水分が飛んで軽くなるが、成分の合計は変わらないので「1個あたり」は合計÷個数で出す。
+// 100gあたりは、焼き上がりの重さが入っていればそれで割る（45gに焼き上がる52gの生地なら、同じ成分が45gに詰まる）。
 // 成分表からの計算なので、ラベルには「推定値」と書く（食品表示基準：分析していない値はその旨を書く）
 import type { Ingredient, RecipeItem } from "./types";
 import { toGrams } from "./units";
@@ -57,9 +58,15 @@ export function ingredientNutritionGap(ing: Ingredient, nutOf: NutritionOf): Pic
   return null;
 }
 
+/** レシピに入れた焼き上がり1個の重さ（無ければ、できあがり全部の重さ÷個数）。どちらも無ければ null＝材料の合計で計算する */
+export function finishedPerPiece(y: { pieces?: number | null; gramsPerPiece?: number | null; finishedGrams?: number | null }): number | null {
+  if (y.gramsPerPiece && y.gramsPerPiece > 0) return y.gramsPerPiece;
+  return y.finishedGrams && y.finishedGrams > 0 ? y.finishedGrams / (y.pieces && y.pieces > 0 ? y.pieces : 1) : null;
+}
+
 export function recipeNutrition(
   items: RecipeItem[], ingById: Map<string, Ingredient>, nutOf: NutritionOf,
-  y: { pieces?: number | null; gramsPerPiece?: number | null },
+  y: { pieces?: number | null; gramsPerPiece?: number | null; finishedGrams?: number | null },
 ): RecipeNutrition {
   const sum = Object.fromEntries(LABEL_NUTRIENTS.map((k) => [k, 0])) as Record<NutrientKey, number>;
   const missing: string[] = [];
@@ -93,7 +100,7 @@ export function recipeNutrition(
   }
   const unknownKeys = LABEL_NUTRIENTS.filter((k) => unknown.has(k));
   const pieces = y.pieces && y.pieces > 0 ? y.pieces : 1;
-  const gpp = y.gramsPerPiece && y.gramsPerPiece > 0 ? y.gramsPerPiece : grams > 0 ? grams / pieces : null;
+  const gpp = finishedPerPiece(y) ?? (grams > 0 ? grams / pieces : null);
   if (!known) return { perPiece: null, per100: null, gramsPerPiece: gpp, missing, missingIngs, unknownKeys, aiNames };
   const map = (f: (v: number) => number) => Object.fromEntries(LABEL_NUTRIENTS.map((k) => [k, f(sum[k])])) as Record<NutrientKey, number>;
   return { perPiece: map((v) => v / pieces), per100: gpp ? map((v) => (v / pieces / gpp) * 100) : null, gramsPerPiece: gpp, missing, missingIngs, unknownKeys, aiNames };

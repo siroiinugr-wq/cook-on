@@ -78,7 +78,7 @@ export function demoSyncMadeFrom(recipeIds: string[], onlyIngredient?: string) {
     const fresh = demoIngredientMap();
     const cur = fresh.get(ing.id);
     if (!cur) continue;
-    const { missing: _missing, ...patch } = madeFromPatch(input.items, fresh, demoNutOf);
+    const { missing: _missing, ...patch } = madeFromPatch(input, fresh, demoNutOf);
     if (!madeFromChanged(cur, patch)) continue;
     demoWrite(`${O}/ingredients/${ing.id}`, { ...demoGet(`${O}/ingredients/${ing.id}`), ...patch });
   }
