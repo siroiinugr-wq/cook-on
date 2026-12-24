@@ -1,5 +1,6 @@
 // 原価のまとめと、売価の逆算（目標の原価率から、いくらで売ればよいか）。1個あたりは材料＋包装
 // 売価はお店の設定で税抜か税込で見せる（shared/sellPrice.ts）。原価率・利益はいつも税抜で計算する
+import { Note } from "../common/Help";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { calcCost, costRate, fromExTax, percent, TAX_RATES, yen } from "@shared/cost";
@@ -70,7 +71,10 @@ export function CostPanel({ recipe, byId, pack, defaultTarget, sell }: { recipe:
             <span className="ml-2 text-xs text-muted">持ち帰り {yen(fromExTax(s.ex, TAX_RATES.takeout))}／店内 {yen(fromExTax(s.ex, TAX_RATES.eatIn))}（税込）</span>
           </p>
         )) : <p className="text-xs text-muted">材料の仕入れ値を入れると計算できます。</p>}
-        <p className="text-[11px] text-muted">{mode === "in" ? "税込で" : ""}10円単位で切り上げています。{lines.length ? "包装は入っています。" : "包装は入っていません（レシピの編集で付けられます）。"}人件費は入っていません。</p>
+        <Note short={`${mode === "in" ? "税込で" : ""}10円単位で切り上げています。`} title="売価の目安の出し方">
+          <p>原価と目標の原価率から、売価の目安を{mode === "in" ? "税込で" : ""}10円単位で切り上げて出しています。</p>
+          <p>{lines.length ? "包装は入っています。" : "包装は入っていません（レシピの編集で付けられます）。"}人件費は入っていません。</p>
+        </Note>
       </div>
     </section>
   );

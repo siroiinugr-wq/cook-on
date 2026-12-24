@@ -152,3 +152,14 @@ export function ErrorNote({ err, className = "" }: { err: string | null | undefi
     </div>
   );
 }
+
+/** 画面に出す説明は1行だけ（short）。詳しいことは横の「？」で開く（MASA 2026-12-24「細かい説明は減らしてポップアップで」）。
+ *  印刷を止める赤い注意など、見逃すと困るものには使わない */
+export function Note({ short, title, children, className = "" }: { short: ReactNode; title: string; children: ReactNode; className?: string }) {
+  return (
+    <p className={`flex items-start gap-1.5 text-xs text-muted ${className}`}>
+      <span className="min-w-0 flex-1">{short}</span>
+      <HelpTip title={title}>{children}</HelpTip>
+    </p>
+  );
+}

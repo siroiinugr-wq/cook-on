@@ -1,6 +1,6 @@
 // 食品表示ラベル：材料の重い順・添加物は「／」のあと・アレルゲンの一括表示を自動で作り、ラベル用紙の大きさで印刷する。
 // 最終的な表示の責任はお店にあるので、自動で作った文は必ず直せるようにし、確かめてほしい点を並べて出す
-import { FirstVisitHint, ScreenHelpButton } from "../components/common/Help";
+import { FirstVisitHint, ScreenHelpButton, Note } from "../components/common/Help";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { chilledExpiryHint, labelMissing, LABEL_PAPERS, paperOf, type LabelInfo } from "@shared/label";
@@ -245,10 +245,11 @@ export function LabelPage() {
           <LabelExport d={data} w={paper.w} h={paper.h} name={recipe!.name} disabled={blocked} />
           <Link to={`/labels?add=${recipe!.id}`} className="block text-sm text-clay-strong underline">ほかの商品とまとめて印刷する・詰め合わせのラベルを作る</Link>
         </section>
-        <p className="text-xs leading-relaxed text-muted">
-          表示は食品表示基準にそって自動で作っています（原材料は重い順、添加物は「／」のあと、アレルゲンは最後にまとめて、お店で作った材料は「（ ）」の中に中身）。
-          複合原材料の省略のしかたなどは対象外です。栄養成分表示は成分表から計算した推定値です{recipe && finishedPerPiece(recipe.yield) ? "" : "（焼いて減る水分は見ていません。レシピの編集で「焼き上がり1個の重さ」を入れると反映します）"}。販売の前に、お店の責任で必ず内容を確かめてください。
-        </p>
+        <Note short="表示は自動で作っています。販売の前に、お店で必ず確かめてください。" title="ラベルの表示について">
+          <p>表示は食品表示基準にそって自動で作っています（原材料は重い順、添加物は「／」のあと、アレルゲンは最後にまとめて、お店で作った材料は「（ ）」の中に中身）。</p>
+          <p>複合原材料の省略のしかたなどは対象外です。栄養成分表示は成分表から計算した推定値です{recipe && finishedPerPiece(recipe.yield) ? "" : "（焼いて減る水分は見ていません。レシピの編集で「焼き上がり1個の重さ」を入れると反映します）"}。</p>
+          <p>販売の前に、お店の責任で必ず内容を確かめてください。</p>
+        </Note>
       </div>
 
       <SaveBar show={dirty} busy={saving} onSave={remember} label="この商品に保存" note="ラベルの内容を直しました（まだ保存していません）" />

@@ -1,4 +1,5 @@
 // 成分表の名前のまま登録された材料（「（キャベツ類） キャベツ 結球葉 生」など）を、読みやすい名前に直す。元の名前は別名に残す（無料）
+import { Note } from "../common/Help";
 import { useState } from "react";
 import { plainFoodName } from "@shared/mext";
 import type { Ingredient } from "@shared/types";
@@ -34,7 +35,7 @@ export function PlainNames({ orgId, list }: { orgId: string; list: Ingredient[] 
 
   return (
     <div className="space-y-2">
-      <p className="text-xs text-muted">レシートから「新しく登録」したとき、成分表の名前のままになった材料です。お店の呼び方に直してください（成分表の成分・アレルゲンとの結びつきはそのままです）。</p>
+      <Note short="お店の呼び方に直してください。" title="成分表の名前のままの材料"><p>レシートから「新しく登録」したとき、成分表の名前のままになった材料です。</p><p>名前を直しても、成分表の成分・アレルゲンとの結びつきはそのままです。</p></Note>
       <ul className="divide-y divide-line">
         {list.map((i) => (
           <li key={i.id} className="space-y-1 py-2">
