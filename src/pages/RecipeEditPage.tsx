@@ -41,6 +41,14 @@ function toRows(input: RecipeInput, own: Ingredient[]): Row[] {
   }));
 }
 
+/** 材料の重さと、量ったできあがりの重さの差（「材料は1個あたり52g。焼き上がりまでに13%減」） */
+function lossText(raw: number, finished: number | null | undefined, unit: string): string {
+  const head = `材料は${unit}${Math.round(raw)}g。`;
+  if (!finished) return head;
+  const pct = Math.round((1 - finished / raw) * 100);
+  return `${head}${pct > 0 ? `できあがりまでに${pct}%減ります。` : pct < 0 ? `できあがりは${-pct}%重くなっています。` : ""}`;
+}
+
 export function RecipeEditPage() {
   // 寄り道（自家製の材料のレシピ）から戻ると、同じ画面のまま URL だけ変わる。画面を作り直して、書きかけを正しく読み込む
   const { id } = useParams();
@@ -166,6 +174,8 @@ function RecipeEditor() {
   const packCost = calcPackaging(d.packaging, pack.ctx);
   const per = cost.total / pieces + packCost.perPiece;
   const missing = cost.missing + packCost.missing;
+  // ほかのレシピの材料として使うレシピ（ジャム・生地など）だけ、できあがり全部の重さを聞く
+  const isMaterial = !!forIng || !!d.yield.finishedGrams || (!!id && ings.list.some((i) => i.madeFrom === id));
   const numOrNull = (v: string) => (v.trim() === "" ? null : Number(numText(v)) || null);
 
   async function save() {
@@ -177,7 +187,7 @@ function RecipeEditor() {
       const r = await call<{ recipeId: string }>("saveRecipe", { orgId, recipeId: id ?? null, recipe: { ...d, tags, items }, note, ...(!id && trial ? { trial: true } : {}) });
       if (forIng && !forIng.madeFrom && items.length > 0 && !items.some((it) => it.ingredientId === forIng.id)) {
         // 値段（材料の合計÷重さ）とアレルゲンはこの画面で入れ、成分はサーバーが入れる（UseAsIngredient と同じ）
-        const { missing: _m, ...p } = madeFromPatch(items, ings.byId);
+        const { missing: _m, ...p } = madeFromPatch({ items, yield: d.yield }, ings.byId);
         await saveDoc(`organizations/${orgId}/ingredients/${forIng.id}`, { madeFrom: r.recipeId, ...p });
       }
       clearDraft(dKey);
@@ -206,7 +216,7 @@ function RecipeEditor() {
       {forIng && (
         <p className="rounded-xl bg-clay-soft p-3 text-sm text-clay-strong">
           保存すると、材料「<Link to={`/ingredients?open=${forIng.id}`} className="underline">{forIng.name}</Link>」をこのレシピから作る材料にします。
-          値段は「材料の合計÷できあがりの重さ（材料の合計g）」で入り、使っているレシピの原価も計算し直します。
+          値段は「材料の合計÷できあがりの重さ（入れていなければ材料の合計g）」で入り、使っているレシピの原価も計算し直します。
           {rows.some((r) => r.ingredientId === forIng.id) && <b className="block text-ng">この材料自身がレシピの材料に入っているので、結べません。</b>}
         </p>
       )}
@@ -231,8 +241,21 @@ function RecipeEditor() {
             {piecesHint && <button className="text-xs text-clay-strong underline" onClick={() => set({ yield: { ...d.yield, pieces: piecesHint } })}>メモや工程に「{piecesHint}個分」とあります。入れる</button>}
             {needsPieces({ ...d, yield: { pieces } }, cost.lines.reduce((t, l) => t + (l.grams ?? 0), 0)) && !piecesHint && <p className="text-xs text-warn-strong">材料が多いのに1個のままです。何個分か入れてください。</p>}
           </div>
-          {field("1個の重さ g（ラベル用・任意）", <NumInput className={ui.input} value={d.yield.gramsPerPiece} onValue={(n) => setDraft((cur) => (cur ? { ...cur, yield: { ...cur.yield, gramsPerPiece: n || null } } : cur))} />)}
+          <div className="space-y-1">
+            {field("焼き上がり1個の重さ g（任意）", <NumInput className={ui.input} value={d.yield.gramsPerPiece} onValue={(n) => setDraft((cur) => (cur ? { ...cur, yield: { ...cur.yield, gramsPerPiece: n || null } } : cur))} />)}
+            {cost.totalGrams > 0 && <p className="text-xs text-muted">{lossText(cost.totalGrams / pieces, d.yield.gramsPerPiece, "1個あたり")}</p>}
+          </div>
         </div>
+        <p className="text-xs text-muted">焼き上がりを量って入れると、ラベルの内容量と、栄養成分の「100gあたり」が焼いて減った水分に合います。</p>
+        {isMaterial && (
+          <div className="space-y-1">
+            {field("できあがり全部の重さ g（任意）", <NumInput className={ui.input} value={d.yield.finishedGrams} onValue={(n) => setDraft((cur) => (cur ? { ...cur, yield: { ...cur.yield, finishedGrams: n || null } } : cur))} />)}
+            <p className="text-xs text-muted">
+              {cost.totalGrams > 0 && lossText(cost.totalGrams, d.yield.finishedGrams, "全部で")}
+              ジャムやキャラメリゼなど、煮詰めて減ってから使うものだけ入れてください（この材料の{seeMoney ? "値段と" : ""}成分に反映します）。生のまま使う生地は空のままで合っています。
+            </p>
+          </div>
+        )}
         {/* 売価・原価率・包装はオーナー・管理者・編集＋原価だけ（スタッフが保存しても、サーバーが今の値を引き継ぐ） */}
         {seeMoney && <div className="grid grid-cols-2 gap-2">
           <div className="space-y-1">

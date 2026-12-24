@@ -6,7 +6,7 @@ import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { importMaxChars, splitForImport } from "../shared/credits";
 import { CONTINUED_NAME } from "../shared/importSplit";
-import type { ImportDoc, ParsedRecipe } from "../shared/importTypes";
+import { SAVING_STUCK_MS, type ImportDoc, type ParsedRecipe } from "../shared/importTypes";
 import { isUnit, parseUnit, type Unit } from "../shared/units";
 import { GEMINI_API_KEY, REGION } from "./config";
 import { idOf, requireRole, requireVerified, ROLES } from "../core/auth";
@@ -90,7 +90,7 @@ export async function buildPreview(orgId: string, answers: (ImportAnswer | null)
   }
   const names = raw.flatMap((r) => (r.items ?? []).map((it) => it.std || it.raw));
   const org = await loadOrgMatchData(orgId);
-  const resolved = await resolveNames(org, names, true);
+  const resolved = await resolveNames(org, names, true, { soft: true });
 
   let k = 0;
   const recipes: ParsedRecipe[] = raw.map((r) => ({
@@ -126,18 +126,22 @@ export const commitImport = onCall({ region: REGION, memory: "1GiB", timeoutSeco
 
   // 二重に押されても1回だけ保存する
   const ok = await db.runTransaction(async (tx) => {
-    const d = (await tx.get(ref)).data() as ImportDoc | undefined;
+    const snap = await tx.get(ref);
+    const d = snap.data() as ImportDoc | undefined;
     if (!d) throw new HttpsError("not-found", "取り込みが見つかりません。");
     if (d.status === "saved") return false;
-    if (d.status !== "preview") throw new HttpsError("failed-precondition", "この取り込みは保存できる状態ではありません。");
-    tx.update(ref, { status: "saving" });
+    // 保存の途中で時間切れになったものは、もう一度保存できる（レシピの id は取り込みごとに決まっているので、二重にはならない）
+    const stuck = d.status === "saving" && Date.now() - (snap.updateTime?.toMillis() ?? 0) > SAVING_STUCK_MS;
+    if (d.status === "saving" && !stuck) throw new HttpsError("failed-precondition", "いま保存しています。少し待ってから画面を確かめてください。");
+    if (d.status !== "preview" && !stuck) throw new HttpsError("failed-precondition", "この取り込みは保存できる状態ではありません。");
+    tx.update(ref, { status: "saving", savingAt: Date.now() });
     return true;
   });
   if (!ok) return { saved: 0, already: true };
 
   try {
     const edited = Array.isArray(req.data?.recipes) ? (req.data.recipes as ParsedRecipe[]) : [];
-    const ids = await saveImportedRecipes(orgId, uid, edited.filter((r) => !r.skip));
+    const ids = await saveImportedRecipes(orgId, uid, importId, edited);
     await ref.update({ status: "saved", savedRecipeIds: ids, recipes: edited });
     return { saved: ids.length };
   } catch (e) {

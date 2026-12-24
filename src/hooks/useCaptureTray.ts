@@ -93,14 +93,15 @@ export function useCaptureTray(orgId: string, send: (item: TrayItem) => Promise<
     return failed;
   }, []);
 
-  /** 読み取りまで済んだら一覧を空にする */
-  const clearSent = useCallback(() => {
+  /** 読み取りまで済んだ写真を一覧から外す。読めなかった写真（keep）は残して、もう一度読めるようにする */
+  const clearSent = useCallback((keep: string[] = []) => {
+    const done = (i: TrayItem) => i.state === "sent" && !keep.includes(i.id);
     setItems((cur) => {
-      cur.filter((i) => i.state === "sent").forEach((i) => {
+      cur.filter(done).forEach((i) => {
         URL.revokeObjectURL(i.url);
         void deleteTrayItem(i.id);
       });
-      return cur.filter((i) => i.state !== "sent");
+      return cur.filter((i) => !done(i)).map((i) => (keep.includes(i.id) ? { ...i, state: "ready" } : i));
     });
   }, []);
 

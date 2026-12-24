@@ -22,5 +22,11 @@ export default defineConfig({
     // 原価・ラベル・名寄せ・クレジット単価は Functions と共通（定義は functions/src/shared の1か所だけ）
     alias: { "@shared": fileURLToPath(new URL("./functions/src/shared", import.meta.url)) },
   },
+  build: {
+    rollupOptions: { output: {
+      // 部品（Firebase・React）は公開のたびに変わらないので別のファイルにする。画面だけ直した版では、端末に残っている分をそのまま使える
+      manualChunks: (id) => (/node_modules\/(@firebase|firebase|idb)\//.test(id) ? "firebase" : /node_modules\/(react|react-dom|react-router|react-router-dom|scheduler)\//.test(id) ? "react" : undefined),
+    } },
+  },
   test: { include: ["functions/src/**/*.test.ts", "src/**/*.test.ts"] },
 });

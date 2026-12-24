@@ -42,17 +42,17 @@ describe("自家製の材料（レシピに結ぶ）", () => {
     ["egg", ing("egg", { purchasePrice: null, allergens: ["egg"] })],
   ]);
   it("値段は材料の合計、量は合計の重さ、アレルゲンは中身の分", () => {
-    const p = madeFromPatch([
+    const p = madeFromPatch({ items: [
       { ingredientId: "flour", name: "薄力粉", qty: 200, unit: "g" },
       { ingredientId: "butter", name: "バター", qty: 100, unit: "g" },
-    ], byId);
+    ] }, byId);
     expect(p).toMatchObject({ purchasePrice: 210, purchaseQty: 300, purchaseUnit: "g", allergens: expect.arrayContaining(["wheat", "milk"]), allergensConfirmed: true, missing: 0 });
   });
   it("値段の無い材料があれば値段は空、確かめていない材料があれば未確認", () => {
-    const p = madeFromPatch([
+    const p = madeFromPatch({ items: [
       { ingredientId: "flour", name: "薄力粉", qty: 200, unit: "g" },
       { ingredientId: "egg", name: "卵", qty: 50, unit: "g" },
-    ], byId);
+    ] }, byId);
     expect(p.purchasePrice).toBeNull();
     expect(p.allergensConfirmed).toBe(false);
     expect(madeFromChanged({ ...p }, p)).toBe(false);
@@ -83,17 +83,17 @@ describe("自家製の材料：成分と名前の一部", () => {
     const nut: Record<string, Record<string, number>> = {
       g_a: { kcal: 700, protein: 0.6, fat: 80, carbohydrate: 0.2, salt: 0 }, g_b: { kcal: 400, protein: 0, fat: 0, carbohydrate: 100, salt: 0 },
     };
-    const r = madeFromNutrition([
+    const r = madeFromNutrition({ items: [
       { ingredientId: "a", name: "バター", qty: 100, unit: "g" },
       { ingredientId: "b", name: "砂糖", qty: 100, unit: "g" },
       { ingredientId: "c", name: "塩", qty: 0, unit: "適量" },
-    ], ings, (i) => (i.globalRef ? nut[i.globalRef] : null));
+    ] }, ings, (i) => (i.globalRef ? nut[i.globalRef] : null));
     expect(r.missing).toBe(0);
     expect(r.nutrition).toEqual({ kcal: 550, protein: 0.3, fat: 40, carbohydrate: 50.1, salt: 0 });
-    const r2 = madeFromNutrition([
+    const r2 = madeFromNutrition({ items: [
       { ingredientId: "a", name: "バター", qty: 100, unit: "g" },
       { ingredientId: "c", name: "塩", qty: 100, unit: "g" },
-    ], ings, (i) => (i.globalRef ? nut[i.globalRef] : null));
+    ] }, ings, (i) => (i.globalRef ? nut[i.globalRef] : null));
     expect(r2.missing).toBe(1);
     expect(r2.nutrition?.kcal).toBe(350);
   });
@@ -103,17 +103,17 @@ describe("自家製の材料：成分と名前の一部", () => {
       ["p", { id: "p", name: "粉", purchasePrice: null, purchaseQty: 1, purchaseUnit: "g", allergens: [], nutrition: { kcal: 350 } }],
       ["z", { id: "z", name: "水", purchasePrice: null, purchaseQty: 1, purchaseUnit: "g", allergens: [], nutrition: { kcal: 0, protein: 0, fat: 0, carbohydrate: 0, salt: 0 } }],
     ]);
-    const r = madeFromNutrition([{ ingredientId: "p", name: "粉", qty: 100, unit: "g" }, { ingredientId: "z", name: "水", qty: 100, unit: "g" }], ings, (i) => i.nutrition);
+    const r = madeFromNutrition({ items: [{ ingredientId: "p", name: "粉", qty: 100, unit: "g" }, { ingredientId: "z", name: "水", qty: 100, unit: "g" }] }, ings, (i) => i.nutrition);
     expect(r.missing).toBe(1);
     expect(r.nutrition?.kcal).toBe(175);
     // 明示した 0 だけの材料（水）はそろっている
-    const w = madeFromNutrition([{ ingredientId: "z", name: "水", qty: 100, unit: "g" }], ings, (i) => i.nutrition);
+    const w = madeFromNutrition({ items: [{ ingredientId: "z", name: "水", qty: 100, unit: "g" }] }, ings, (i) => i.nutrition);
     expect(w.missing).toBe(0);
   });
   it("成分を渡したときだけ patch に入る", () => {
     const ings = new Map<string, Ingredient>();
-    expect("nutrition" in madeFromPatch([], ings)).toBe(false);
-    expect("nutrition" in madeFromPatch([], ings, () => null)).toBe(true);
+    expect("nutrition" in madeFromPatch({ items: [] }, ings)).toBe(false);
+    expect("nutrition" in madeFromPatch({ items: [] }, ings, () => null)).toBe(true);
   });
   it("名前の一部が同じレシピ", async () => {
     const { madeFromPartial } = await import("./madeFrom");
@@ -131,7 +131,7 @@ describe("入れ子の自家製の材料の成分", () => {
     const byId = new Map<string, Ingredient>([
       ["カスタード", { id: "カスタード", name: "カスタード", madeFrom: "r2", nutrition: n, nutritionMissing: 1 } as unknown as Ingredient],
     ]);
-    const r = madeFromNutrition([{ name: "カスタード", qty: 100, unit: "g", ingredientId: "カスタード" } as RecipeItem], byId, (i) => i.nutrition);
+    const r = madeFromNutrition({ items: [{ name: "カスタード", qty: 100, unit: "g", ingredientId: "カスタード" } as RecipeItem] }, byId, (i) => i.nutrition);
     expect(r.missing).toBe(1);
     expect(r.nutrition?.kcal).toBe(100);
   });
@@ -181,5 +181,30 @@ describe("自家製の材料の成分は今の中身から計算し直す（with
     const live = withLiveMadeFrom(byId, loop, nutOf);
     expect(live.get("dough")?.nutrition?.salt).toBe(0);
     expect(live.get("sweet")?.nutrition?.salt).toBe(0);
+  });
+});
+
+describe("できあがりの重さ（焼く・煮詰めるで減った分、2026-12-24）", () => {
+  const nut = { kcal: 100, protein: 1, fat: 2, carbohydrate: 20, salt: 0.5 };
+  const apple = { id: "apple", name: "りんご", allergens: [], allergensConfirmed: true, purchasePrice: 500, purchaseQty: 1000, purchaseUnit: "g", nutrition: nut } as unknown as Ingredient;
+  const m = new Map([["apple", apple]]);
+  const items = [{ ingredientId: "apple", name: "りんご", qty: 1000, unit: "g" }] as RecipeItem[];
+  const of = (i: Ingredient) => i.nutrition ?? null;
+
+  it("自家製の材料：1000gを600gに煮詰めると、値段は同じで600g分、成分は濃くなる", () => {
+    const p = madeFromPatch({ items, yield: { finishedGrams: 600 } }, m, of);
+    expect([p.purchasePrice, p.purchaseQty]).toEqual([500, 600]);
+    expect(p.nutrition?.kcal).toBeCloseTo(166.67);
+  });
+  it("入れていなければ今までどおり材料の合計", () => {
+    const p = madeFromPatch({ items, yield: { finishedGrams: null } }, m, of);
+    expect([p.purchaseQty, p.nutrition?.kcal]).toEqual([1000, 100]);
+  });
+  it("商品：100gあたりだけ変わり、1個あたりは変わらない", () => {
+    const raw = recipeNutrition(items, m, of, { pieces: 10 });
+    const baked = recipeNutrition(items, m, of, { pieces: 10, gramsPerPiece: 80 });
+    expect(baked.perPiece?.kcal).toBeCloseTo(raw.perPiece!.kcal);
+    expect([raw.per100?.kcal, baked.per100?.kcal]).toEqual([100, 125]);
+    expect(recipeNutrition(items, m, of, { pieces: 10, finishedGrams: 800 }).per100?.kcal).toBeCloseTo(125);
   });
 });

@@ -9,7 +9,7 @@ import { useIngredients } from "../hooks/useIngredients";
 import { useRecipe } from "../hooks/useRecipe";
 import { useCol } from "../hooks/useData";
 import { call } from "../lib/store";
-import { buildRecipeLabel, labelData, labelInfoFor, nutritionBlocked, nutritionOmitted, textOutdated } from "../lib/labelBuild";
+import { allergenDrift, allergenDriftText, buildRecipeLabel, labelData, labelInfoFor, nutritionBlocked, nutritionOmitted, textOutdated } from "../lib/labelBuild";
 import { Icon } from "../components/common/Icon";
 import { ui } from "../components/common/ui";
 import { LabelSheet, PaperPicker, PrintGrid, sheetSlots, usePrintAdjust, usePrinting } from "../components/label/LabelSheet";
@@ -19,7 +19,7 @@ import { FitNotice } from "../components/label/FitNotice";
 import { useConfirm } from "../components/common/ConfirmDialog";
 import { fitLabel } from "../lib/labelImage";
 import { AdditiveBox } from "../components/label/AdditiveBox";
-import { nutritionGapText, nutritionLabelText, nutritionLeaves, recipeNutrition, subRecipes } from "@shared/nutrition";
+import { nutritionGapText, nutritionLabelText, nutritionLeaves, finishedPerPiece, recipeNutrition, subRecipes } from "@shared/nutrition";
 import { NutritionFill } from "../components/recipe/NutritionFill";
 import { useNutritionOf } from "../hooks/useRecipeNutrition";
 import { withLiveMadeFrom } from "@shared/madeFrom";
@@ -79,7 +79,9 @@ export function LabelPage() {
   const nutText = nut ? nutritionLabelText(nut, org.settings.labelNutritionBasis) : null;
   // 栄養成分表示を「入れる」ラベルは、5項目がそろうまで印刷させない（2026-12-19 MASA）
   const nutBlock = nutritionBlocked(info, nutText);
-  const blocked = missing.length > 0 || built.unconfirmed.length > 0 || built.unlinked.length > 0 || nutBlock;
+  // 手で直した原材料名が古く、アレルゲンも変わっているラベルは刷らせない（2026-12-24）
+  const drift = allergenDrift(info, built.ingredientsText);
+  const blocked = missing.length > 0 || built.unconfirmed.length > 0 || built.unlinked.length > 0 || nutBlock || !!drift;
   const data = labelData(info, { ...built, nutritionText: nutText }, made);
   const outdated = textOutdated(info, built.ingredientsText);
   const fit = fitLabel(data, paper.w, paper.h);
@@ -119,6 +121,13 @@ export function LabelPage() {
             <p className="font-bold">アレルゲンをまだ確かめていない材料があります。確かめるまで印刷できません。</p>
             <p>{built.unconfirmed.join("、")}</p>
             {seeMoney && <Link to="/tidy#allergen" className="underline">データの整理で、アレルゲンをまとめて確かめる</Link>}
+          </div>
+        )}
+        {drift && (
+          <div className="space-y-1 rounded-xl bg-ng/10 p-3 text-sm text-ng">
+            <p className="font-bold">原材料名のアレルゲンが、今の材料と違います（{allergenDriftText(drift)}）。直すまで印刷できません。</p>
+            <p>下の「原材料名」は手で直した文のままです。文を直すか、「自動の文に戻す」を押してください。</p>
+            <button className="underline" onClick={() => set({ ingredientsBase: built.ingredientsText })}>確かめた。今の文のままで合っている</button>
           </div>
         )}
         {nutBlock && (
@@ -161,7 +170,11 @@ export function LabelPage() {
             </label>
           )}
           <label className="block space-y-1"><span className={ui.label}>原材料名（自動で作った文。直せます）</span>
-            <textarea className={`${input} h-24`} value={data.ingredientsText} onChange={(e) => set({ ingredientsText: e.target.value, ingredientsBase: built.ingredientsText })} />
+            <textarea className={`${input} h-24`} value={data.ingredientsText} onChange={(e) => {
+              // アレルゲンの違いがまだ文に残っていれば、元の文は覚えたまま（直しきるまで印刷を止める）
+              const next = { ...info, ingredientsText: e.target.value };
+              set({ ingredientsText: e.target.value, ...(allergenDrift(next, built.ingredientsText) ? {} : { ingredientsBase: built.ingredientsText }) });
+            }} />
             {outdated && <span className="block text-xs text-warn-strong">手で直したあとにレシピの材料が変わりました。「自動の文に戻す」で作り直してから、もう一度直してください。</span>}
             {info.ingredientsText && <button className="text-xs text-muted underline" onClick={() => set({ ingredientsText: undefined, ingredientsBase: undefined })}>自動の文に戻す</button>}
           </label>
@@ -231,7 +244,7 @@ export function LabelPage() {
         </section>
         <p className="text-xs leading-relaxed text-muted">
           表示は食品表示基準にそって自動で作っています（原材料は重い順、添加物は「／」のあと、アレルゲンは最後にまとめて、お店で作った材料は「（ ）」の中に中身）。
-          複合原材料の省略のしかたなどは対象外です。栄養成分表示は成分表から計算した推定値で、焼いて減る水分などは見ていません。販売の前に、お店の責任で必ず内容を確かめてください。
+          複合原材料の省略のしかたなどは対象外です。栄養成分表示は成分表から計算した推定値です{recipe && finishedPerPiece(recipe.yield) ? "" : "（焼いて減る水分は見ていません。レシピの編集で「焼き上がり1個の重さ」を入れると反映します）"}。販売の前に、お店の責任で必ず内容を確かめてください。
         </p>
       </div>
 

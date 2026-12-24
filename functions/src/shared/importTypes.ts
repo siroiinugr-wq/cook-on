@@ -38,6 +38,9 @@ export interface ParsedRecipe {
 
 export type ImportStatus = "parsing" | "preview" | "saving" | "saved" | "failed";
 
+/** 「保存中」がこれより長ければ、途中で止まっている（commitImport の時間切れは9分） */
+export const SAVING_STUCK_MS = 10 * 60 * 1000;
+
 export interface ImportDoc {
   status: ImportStatus;
   fileName: string;
@@ -53,6 +56,8 @@ export interface ImportDoc {
   error?: string;
   createdAt?: unknown;
   savedRecipeIds?: string[];
+  /** 保存を始めた時刻（ミリ秒）。途中で止まったかどうかを画面が見分ける */
+  savingAt?: number;
 }
 
 /** 名寄せの自信の色分け（プレビュー画面） */

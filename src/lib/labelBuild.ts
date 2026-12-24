@@ -3,6 +3,7 @@
 import { additiveLabel, guessAdditive, type AdditiveRule } from "@shared/additives";
 import { calcCost } from "@shared/cost";
 import { buildLabel, DATE_OUTSIDE_TEXT, DEFAULT_STORAGE, expiryDate, type LabelInfo, type LabelLine, type LabelResult } from "@shared/label";
+import { finishedPerPiece } from "@shared/nutrition";
 import type { Ingredient, Recipe } from "@shared/types";
 import type { OrgSettings } from "../hooks/useOrg";
 
@@ -54,7 +55,7 @@ function linesOf(recipe: Pick<Recipe, "id" | "items">, ingById: Map<string, Ingr
 export function buildRecipeLabel(recipe: Recipe, ingById: Map<string, Ingredient>, recipeById: Map<string, Recipe>, settings: Pick<OrgSettings, "includeRecommendedAllergens">): BuiltLabel {
   const acc: BuiltLabel = { ingredientsText: "", allergens: [], contentText: "", unknownWeight: [], unlinked: [], unconfirmed: [], additives: [] };
   const lines = linesOf(recipe, ingById, recipeById, acc, new Set([recipe.id]));
-  return { ...acc, ...buildLabel(lines, { pieces: recipe.yield.pieces, gramsPerPiece: recipe.yield.gramsPerPiece, includeRecommended: settings.includeRecommendedAllergens }) };
+  return { ...acc, ...buildLabel(lines, { pieces: recipe.yield.pieces, gramsPerPiece: finishedPerPiece(recipe.yield), includeRecommended: settings.includeRecommendedAllergens }) };
 }
 
 /** ラベルの初めの値：お店の初期値 → レシピに覚えた値 の順で上書き */
@@ -90,6 +91,33 @@ export function nutritionOmitted(info: LabelInfo): boolean {
 /** 手で直した原材料名が、今の自動の文から作ったものでなくなったか（材料が変わった） */
 export function textOutdated(info: LabelInfo, auto: string): boolean {
   return !!info.ingredientsText && !!info.ingredientsBase && info.ingredientsBase !== auto;
+}
+
+/** 自動の文のいちばん後ろ「（一部に小麦・卵を含む）」のアレルゲン */
+function tailAllergens(text: string): string[] {
+  const m = [...text.matchAll(/（一部に([^（）]+)を含む）/g)].at(-1);
+  return m ? m[1].split("・") : [];
+}
+
+/**
+ * 手で直した原材料名が古く、そのあとアレルゲンも変わっていて、まだ文に直っていないもの（2026-12-24）。
+ * add＝増えたのに文に無い、drop＝無くなったのに文に残っている。どちらかあれば印刷・画像の書き出しを止める
+ */
+export function allergenDrift(info: LabelInfo, auto: string): { add: string[]; drop: string[] } | null {
+  if (!textOutdated(info, auto)) return null;
+  const was = tailAllergens(info.ingredientsBase!);
+  const now = tailAllergens(auto);
+  // 手で直した文にも「（一部に…を含む）」があればその中で、無ければ（材料ごとに書いているなど）文全体で探す
+  const own = tailAllergens(info.ingredientsText!);
+  const written = (a: string) => (own.length ? own.includes(a) : info.ingredientsText!.includes(a));
+  const add = now.filter((a) => !was.includes(a) && !written(a));
+  const drop = was.filter((a) => !now.includes(a) && written(a));
+  return add.length || drop.length ? { add, drop } : null;
+}
+
+/** 止めた理由を短く（「くるみが増えた」「卵が無くなった」） */
+export function allergenDriftText(d: { add: string[]; drop: string[] }): string {
+  return [d.add.length && `${d.add.join("・")}が増えた`, d.drop.length && `${d.drop.join("・")}が無くなった`].filter(Boolean).join("、");
 }
 
 export interface LabelData extends LabelInfo {

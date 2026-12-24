@@ -3,7 +3,7 @@ import { useOrgCtx } from "../../contexts/OrgContext";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { MEXT_CREDIT } from "@shared/mext";
-import { LABEL_NUTRIENT_NAMES, LABEL_NUTRIENTS, nutrientText, nutritionGapText, nutritionLeaves, recipeNutrition, subRecipes } from "@shared/nutrition";
+import { LABEL_NUTRIENT_NAMES, LABEL_NUTRIENTS, nutrientText, nutritionGapText, nutritionLeaves, finishedPerPiece, recipeNutrition, subRecipes } from "@shared/nutrition";
 import type { Ingredient, Recipe } from "@shared/types";
 import { useNutritionOf } from "../../hooks/useRecipeNutrition";
 import { withLiveMadeFrom } from "@shared/madeFrom";
@@ -59,7 +59,7 @@ export function NutritionCard({ recipe, byId, canEdit }: { recipe: Recipe; byId:
       )}
       {n.missing.length > 0 && <NutritionFill targets={leaves} />}
       {n.aiNames.length > 0 && <p className="text-xs text-muted">AI推定：{n.aiNames.join("・")}の成分は、AIがネットで調べた値です（材料の編集で確かめ・直せます）。</p>}
-      <p className="text-xs text-muted">材料の成分表から計算した推定値です（焼いて減る水分は見ていません）。{n.missing.length ? "全部の材料の成分がそろうと、ラベルに「栄養成分表示」として入れられます。" : "ラベルを作る画面で「栄養成分表示」としてラベルに入れられます。"}</p>
+      <p className="text-xs text-muted">材料の成分表から計算した推定値です{finishedPerPiece(recipe.yield) ? "（100gあたりは、入れてある焼き上がりの重さで計算）" : "（焼いて減る水分は見ていません。レシピの編集で「焼き上がり1個の重さ」を入れると、100gあたりに反映します）"}。{n.missing.length ? "全部の材料の成分がそろうと、ラベルに「栄養成分表示」として入れられます。" : "ラベルを作る画面で「栄養成分表示」としてラベルに入れられます。"}</p>
       <p className="text-[11px] text-faint">{MEXT_CREDIT}</p>
     </section>
   );

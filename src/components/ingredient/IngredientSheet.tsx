@@ -73,7 +73,7 @@ export function IngredientSheet({ orgId, uid, ing, usedIn, usedBy = [], recipes 
   };
   // 自家製の材料：結んだレシピから値段・アレルゲンを計算して見せる（保存するとこの値が入り、以後はサーバーが入れ直す）
   const madeRecipe = d.madeFrom ? recipes.find((r) => r.id === d.madeFrom) : undefined;
-  const made = madeRecipe && ingById ? madeFromPatch(madeRecipe.items, ingById) : null;
+  const made = madeRecipe && ingById ? madeFromPatch(madeRecipe, ingById) : null;
   const shownD = made ? { ...d, ...made } : d;
   const perG = unitCostPerGram(shownD);
   // アレルゲンを確かめたか。値段や成分だけ直して保存したときは、未確認のまま残す（以前は保存するといつも「確認済み」になった。2026-12-19）
@@ -273,7 +273,7 @@ function MadeFrom({ ing, d, recipes, ingById, made, perG, money, onPick, makeRec
   const rest = ok.filter((r) => !cands.includes(r)).sort((a, b) => a.name.localeCompare(b.name, "ja"));
   const cur = d.madeFrom ? recipes.find((r) => r.id === d.madeFrom) : undefined;
 
-  // 仕入れ値が無い材料は、お店で作っているものかもしれない。レシピを作れば値段（材料の合計÷重さ）がレシピから入る
+  // 仕入れ値が無い材料は、お店で作っているものかもしれない。レシピを作れば値段（材料の合計÷できあがりの重さ）がレシピから入る
   // 値段の見えない役割（編集のみ・閲覧のみ）には仕入れ値が届かないので、「仕入れ値が無い」とは言わない
   const noPrice = money && d.purchasePrice === null;
   const newRecipe = ing ? `/recipes/new?for=${ing.id}&from=${encodeURIComponent(`/ingredients?open=${ing.id}`)}` : "";
@@ -295,7 +295,7 @@ function MadeFrom({ ing, d, recipes, ingById, made, perG, money, onPick, makeRec
             この材料のレシピを作る（自家製の材料にする）
           </Link>
         ))}
-        {newRecipe && noPrice && <p className="text-xs text-muted">レシピに材料と分量を入れて保存すると、この材料の値段（材料の合計÷重さ）・アレルゲン・成分がレシピから入り、使っているレシピの原価にも反映されます。</p>}
+        {newRecipe && noPrice && <p className="text-xs text-muted">レシピに材料と分量を入れて保存すると、この材料の値段（材料の合計÷できあがりの重さ）・アレルゲン・成分がレシピから入り、使っているレシピの原価にも反映されます。</p>}
       </div>
     );
   }
@@ -311,7 +311,7 @@ function MadeFrom({ ing, d, recipes, ingById, made, perG, money, onPick, makeRec
       {cur && made && (
         <div className="space-y-1 text-sm">
           {money && <p>
-            材料の合計 <b>{made.purchaseQty.toLocaleString("ja-JP")}g</b> で <b>{made.purchasePrice === null ? "—" : yen(made.purchasePrice)}</b>
+            できあがり <b>{made.purchaseQty.toLocaleString("ja-JP")}g</b> で <b>{made.purchasePrice === null ? "—" : yen(made.purchasePrice)}</b>
             {perG !== null && <span className="text-muted">（1gあたり {yen(perG)}）</span>}
           </p>}
           {money && made.missing > 0 && <p className="text-xs text-warn-strong">レシピの材料のうち{made.missing}行は値段か重さが分からないので、まだ原価に入りません。レシピの材料を直すと入ります。</p>}

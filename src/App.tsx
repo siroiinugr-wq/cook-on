@@ -1,5 +1,5 @@
 // 画面の行き先。ログイン → メール確認 → 店舗づくり → 本体（AI経理の App.tsx と同じ順）
-import { useState } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { Navigate, Route, Routes, useMatch } from "react-router-dom";
 import { useSession } from "./hooks/useSession";
 import { useBranding } from "./hooks/useBranding";
@@ -9,34 +9,42 @@ import { OrgProvider } from "./contexts/OrgContext";
 import { CreditToastProvider } from "./components/common/useCreditAction";
 import { Layout } from "./components/common/Layout";
 import { LoginPage } from "./pages/LoginPage";
-import { VerifyEmailPage } from "./pages/VerifyEmailPage";
 import { NicknameGate } from "./components/common/Nickname";
-import { OnboardingPage } from "./pages/OnboardingPage";
-import { InvitePage } from "./pages/InvitePage";
 import { RecipesPage } from "./pages/RecipesPage";
-import { RecipeDetailPage } from "./pages/RecipeDetailPage";
-import { RecipeEditPage } from "./pages/RecipeEditPage";
-import { WorkModePage } from "./pages/WorkModePage";
-import { LabelPage } from "./pages/LabelPage";
-import { LabelsPage } from "./pages/LabelsPage";
-import { PopsPage } from "./pages/PopsPage";
-import { IngredientsPage } from "./pages/IngredientsPage";
-import { PackagingPage } from "./pages/PackagingPage";
-import { ProductsPage } from "./pages/ProductsPage";
-import { ImportPage } from "./pages/ImportPage";
-import { ImportPreviewPage } from "./pages/ImportPreviewPage";
-import { ImportPhotosPage } from "./pages/ImportPhotosPage";
-import { CreditsPage } from "./pages/CreditsPage";
-import { SettingsPage } from "./pages/SettingsPage";
-import { TidyPage } from "./pages/TidyPage";
-import { AdminSuggestionsPage } from "./pages/AdminSuggestionsPage";
-import { InvoicePhotosPage } from "./pages/InvoicePhotosPage";
-import { TodoPage } from "./pages/TodoPage";
-import { NavPage } from "./pages/NavPage";
 import { useOrgCtx } from "./contexts/OrgContext";
-import type { ReactNode } from "react";
+import { lazyPage, preloadPages } from "./lib/lazyPage";
+
+// 最初に開くログインとレシピの一覧だけ一緒に読み、ほかの画面は開いたときに読む
+const VerifyEmailPage = lazyPage(() => import("./pages/VerifyEmailPage"), "VerifyEmailPage");
+const OnboardingPage = lazyPage(() => import("./pages/OnboardingPage"), "OnboardingPage");
+const InvitePage = lazyPage(() => import("./pages/InvitePage"), "InvitePage");
+const RecipeDetailPage = lazyPage(() => import("./pages/RecipeDetailPage"), "RecipeDetailPage");
+const RecipeEditPage = lazyPage(() => import("./pages/RecipeEditPage"), "RecipeEditPage");
+const WorkModePage = lazyPage(() => import("./pages/WorkModePage"), "WorkModePage");
+const LabelPage = lazyPage(() => import("./pages/LabelPage"), "LabelPage");
+const LabelsPage = lazyPage(() => import("./pages/LabelsPage"), "LabelsPage");
+const PopsPage = lazyPage(() => import("./pages/PopsPage"), "PopsPage");
+const IngredientsPage = lazyPage(() => import("./pages/IngredientsPage"), "IngredientsPage");
+const PackagingPage = lazyPage(() => import("./pages/PackagingPage"), "PackagingPage");
+const ProductsPage = lazyPage(() => import("./pages/ProductsPage"), "ProductsPage");
+const ImportPage = lazyPage(() => import("./pages/ImportPage"), "ImportPage");
+const ImportPreviewPage = lazyPage(() => import("./pages/ImportPreviewPage"), "ImportPreviewPage");
+const ImportPhotosPage = lazyPage(() => import("./pages/ImportPhotosPage"), "ImportPhotosPage");
+const CreditsPage = lazyPage(() => import("./pages/CreditsPage"), "CreditsPage");
+const SettingsPage = lazyPage(() => import("./pages/SettingsPage"), "SettingsPage");
+const TidyPage = lazyPage(() => import("./pages/TidyPage"), "TidyPage");
+const AdminSuggestionsPage = lazyPage(() => import("./pages/AdminSuggestionsPage"), "AdminSuggestionsPage");
+const InvoicePhotosPage = lazyPage(() => import("./pages/InvoicePhotosPage"), "InvoicePhotosPage");
+const TodoPage = lazyPage(() => import("./pages/TodoPage"), "TodoPage");
+const NavPage = lazyPage(() => import("./pages/NavPage"), "NavPage");
+
+const Loading = () => <p className="p-10 text-center text-muted">読み込み中…</p>;
 
 export default function App() {
+  return <Suspense fallback={<Loading />}><Gate /></Suspense>;
+}
+
+function Gate() {
   const s = useSession();
   const inviting = useMatch("/invite/:orgId/:token");
   const orgIds = Object.keys(s.orgs);
@@ -48,7 +56,7 @@ export default function App() {
     setPicked(id);
   };
 
-  if (s.loading) return <p className="p-10 text-center text-muted">読み込み中…</p>;
+  if (s.loading) return <Loading />;
   // 招待リンクはログイン前でも開ける（ログイン・確認・参加の案内はこの画面の中で行う）
   if (inviting) return <Routes><Route path="/invite/:orgId/:token" element={<InvitePage session={s} onJoined={select} />} /></Routes>;
   if (!s.user) return <LoginPage />;
@@ -79,6 +87,7 @@ function MoneyOnly({ children }: { children: ReactNode }) {
 
 function Main({ orgId, onCreated }: { orgId: string; onCreated: (id: string) => void }) {
   const brand = useBranding(orgId);
+  useEffect(preloadPages, []);
   return (
     <Routes>
       {/* 作業モードとラベル印刷は、下の入口や見出しを出さない（画面いっぱいに使う） */}
@@ -89,6 +98,7 @@ function Main({ orgId, onCreated }: { orgId: string; onCreated: (id: string) => 
       <Route path="/new-store" element={<OnboardingPage onCreated={onCreated} canGoBack />} />
       <Route path="*" element={
         <Layout brand={brand}>
+          <Suspense fallback={<Loading />}>
           <Routes>
             <Route path="/" element={<RecipesPage />} />
             <Route path="/recipes/new" element={<RecipeEditPage />} />
@@ -109,6 +119,7 @@ function Main({ orgId, onCreated }: { orgId: string; onCreated: (id: string) => 
             <Route path="/settings" element={<SettingsPage brand={brand} />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </Suspense>
         </Layout>
       } />
     </Routes>

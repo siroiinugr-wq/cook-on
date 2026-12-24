@@ -13,7 +13,7 @@ import { useCol } from "../hooks/useData";
 import { toMatchKey } from "@shared/matchKey";
 import { newId, removeDoc, saveDoc } from "../lib/store";
 import { SaveBar, sameValue, useUnsaved } from "../components/common/Unsaved";
-import { buildRecipeLabel, labelData, labelInfoFor, nutritionBlocked, nutritionOmitted, textOutdated, type BuiltLabel, type LabelData } from "../lib/labelBuild";
+import { allergenDrift, allergenDriftText, buildRecipeLabel, labelData, labelInfoFor, nutritionBlocked, nutritionOmitted, textOutdated, type BuiltLabel, type LabelData } from "../lib/labelBuild";
 import { PageHead } from "../components/common/Layout";
 import { Icon } from "../components/common/Icon";
 import { ui } from "../components/common/ui";
@@ -410,6 +410,8 @@ function labelInfoForOrg(s: ReturnType<typeof useOrgCtx>["org"]["settings"]): La
 function problemsOf(info: LabelInfo, b: BuiltLabel): string[] {
   const out = labelMissing(info).map((m) => `${m}が空`);
   if (b.unconfirmed.length) out.push(`アレルゲン未確認（${b.unconfirmed.join("、")}）`);
+  const drift = allergenDrift(info, b.ingredientsText);
+  if (drift) out.push(`手で直した原材料名のアレルゲンが古い（${allergenDriftText(drift)}）`);
   if (b.unlinked.length) out.push(`材料が結びついていない（${b.unlinked.join("、")}）`);
   return out;
 }

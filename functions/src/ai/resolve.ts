@@ -28,7 +28,8 @@ export async function loadOrgMatchData(orgId: string): Promise<OrgMatchData> {
   };
 }
 
-export async function resolveNames(org: OrgMatchData, names: string[], useAi: boolean): Promise<{ matches: ItemMatch[]; usage: Usage; aiCalls: number }> {
+/** opts.soft：AIが失敗しても止めず、その分は「結びつかなかった」にして候補だけ残す（取り込み用。読み取った結果まで失わないため） */
+export async function resolveNames(org: OrgMatchData, names: string[], useAi: boolean, opts: { soft?: boolean } = {}): Promise<{ matches: ItemMatch[]; usage: Usage; aiCalls: number }> {
   const g = await globalIndex();
   const { results, pending } = resolveLocal({ ...org, globalIndex: g.index, globalById: g.byId }, names, useAi);
 
@@ -36,9 +37,18 @@ export async function resolveNames(org: OrgMatchData, names: string[], useAi: bo
   let aiCalls = 0;
   for (let i = 0; i < pending.length; i += AI_MATCH_BATCH) {
     const batch = pending.slice(i, i + AI_MATCH_BATCH);
-    const { output, usage: u } = await callGeminiJson<MatchAnswer>({
-      system: MATCH_SYSTEM, prompt: matchPrompt(batch), schema: MATCH_SCHEMA, maxOutputTokens: 1024,
-    });
+    let output: MatchAnswer;
+    let u: Usage;
+    try {
+      ({ output, usage: u } = await callGeminiJson<MatchAnswer>({
+        system: MATCH_SYSTEM, prompt: matchPrompt(batch), schema: MATCH_SCHEMA, maxOutputTokens: 1024,
+      }));
+    } catch (e) {
+      if (!opts.soft) throw e;
+      console.warn("名寄せのAIに失敗したので、候補だけ残します", String((e as Error)?.message ?? e));
+      batch.forEach((p) => results.set(p.key, { ...NO_MATCH, candidates: p.candidates }));
+      continue;
+    }
     usage = addUsage(usage, u);
     aiCalls += 1;
     batch.forEach((p, j) => {

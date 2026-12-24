@@ -7,8 +7,8 @@ import { sizeFromName } from "@shared/invoice";
 import { needsWebRefresh, withPast, type WebOffers } from "@shared/offers";
 import { NO_MATCH, resolveLocal } from "@shared/resolveLocal";
 import { parseUnit, type Unit } from "@shared/units";
-import { madeFromPatch } from "@shared/madeFrom";
-import type { Ingredient, RecipeItem } from "@shared/types";
+import { madeFromPatch, type MadeRecipe } from "@shared/madeFrom";
+import type { Ingredient } from "@shared/types";
 import { demoGet, demoListDocs, demoWrite } from "./demo";
 import { DEMO_ORG } from "./demoData";
 import { demoIngredientMap, demoWithCredits, demoWriteRecipe } from "./demoFunctions";
@@ -292,7 +292,7 @@ export async function demoAiCall<T>(name: string, d: Data): Promise<T> {
         linked++;
         const r = demoGet(`${O}/recipes/${ing.madeFrom}`);
         if (!r) continue;
-        const { missing: _m, ...p } = madeFromPatch(r.items as RecipeItem[], byId, nut);
+        const { missing: _m, ...p } = madeFromPatch(r as unknown as MadeRecipe, byId, nut);
         demoWrite(`${O}/ingredients/${ing.id}`, { ...demoGet(`${O}/ingredients/${ing.id}`), ...p });
         updated++;
       }

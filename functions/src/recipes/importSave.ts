@@ -17,7 +17,11 @@ import { loadIngredientMap } from "./save";
 
 const MAX_RECIPES = 300;
 
-export async function saveImportedRecipes(orgId: string, uid: string, recipes: ParsedRecipe[]): Promise<string[]> {
+/**
+ * recipes は「取り込まない」（skip）も含めた一覧。レシピの id は「取り込みの id と一覧の番号」で決めるので、
+ * 途中で止まって押し直しても同じレシピは1つだけ（材料は、前の回で作ったものが名前で見つかる）
+ */
+export async function saveImportedRecipes(orgId: string, uid: string, importId: string, recipes: ParsedRecipe[]): Promise<string[]> {
   const db = getFirestore();
   const org = `organizations/${orgId}`;
   const ingById = await loadIngredientMap(orgId);
@@ -46,7 +50,8 @@ export async function saveImportedRecipes(orgId: string, uid: string, recipes: P
     return ing.id;
   };
 
-  const inputs = recipes.slice(0, MAX_RECIPES).map((r) => {
+  const picked = recipes.map((r, n) => ({ r, id: `${importId}-${n}` })).filter((x) => !x.r.skip).slice(0, MAX_RECIPES);
+  const inputs = picked.map(({ r }) => {
     const items = r.items.map((it) => {
       const m = it.match;
       let id: string | null = null;
@@ -66,7 +71,10 @@ export async function saveImportedRecipes(orgId: string, uid: string, recipes: P
       steps: r.steps.map((text) => ({ text })), yield: { pieces: r.pieces ?? guessPieces([r.name, r.notes, ...r.steps]) ?? 1 },
       sellingPrice: null, targetCostRate: null, memo: r.notes,
     });
-  }).filter((x) => typeof x !== "string");
+  });
+  // 前の回で保存できていて、そのあと手で直したレシピは上書きしない
+  const before = picked.length ? await db.getAll(...picked.map((x) => db.doc(`${org}/recipes/${x.id}`))) : [];
+  const edited = new Set(before.filter((d) => Number(d.get("version") ?? 1) > 1).map((d) => d.id));
 
   // 共有の材料に参考価格があれば、仕入れ値が決まるまでの目安として入れる（「参考価格」の印付き）
   const gIds = [...new Set(newIngs.map((i) => i.globalRef).filter((x): x is string => !!x))];
@@ -83,10 +91,11 @@ export async function saveImportedRecipes(orgId: string, uid: string, recipes: P
     writes.push((b) => b.set(db.doc(`${org}/ingredients/${id}`), { ...data, createdBy: uid, createdAt: FieldValue.serverTimestamp() }));
   }
   const ids: string[] = [];
-  for (const input of inputs) {
+  for (const [n, input] of inputs.entries()) {
     if (typeof input === "string") continue;
-    const ref = db.collection(`${org}/recipes`).doc();
+    const ref = db.doc(`${org}/recipes/${picked[n].id}`);
     ids.push(ref.id);
+    if (edited.has(ref.id)) continue;
     const derived = deriveRecipe(input, ingById);
     writes.push((b) => b.set(ref, {
       ...input, ...derived, version: 1, archived: false, updatedBy: uid,
