@@ -12,6 +12,7 @@ import { useIngredients } from "../hooks/useIngredients";
 import { useNutritionOf } from "../hooks/useRecipeNutrition";
 import { loadChoice, RECIPE_SORTS, recipesLackingNutrition, saveChoice, sortRecipes, type RecipeSort } from "../lib/listSort";
 import { usePhotoUrl } from "../lib/photos";
+import { HelpTip } from "../components/common/Help";
 import { PageHead } from "../components/common/Layout";
 import { Icon } from "../components/common/Icon";
 import { ui } from "../components/common/ui";
@@ -96,6 +97,12 @@ export function RecipesPage() {
             className={`rounded-full border px-3 py-1 text-xs ${noNut ? "border-warn bg-warn font-bold text-white" : "border-warn/40 bg-warn-soft text-warn-strong"}`}>
             栄養成分が未入力あり {lackingHere}件{noNut ? " ✕" : ""}
           </button>
+        )}
+        {(lackingHere > 0 || noNut) && (
+          <HelpTip title="栄養成分が未入力とは">
+            <p>材料の中に、栄養成分の5項目（熱量・たんぱく質・脂質・炭水化物・食塩相当量）がそろっていないものがあるレシピです。そろうまで、ラベルに栄養成分表示は出せません。</p>
+            <p>直し方：レシピを開くと、分量の行に「栄養 〇項目未入力」と出ます。押すとその材料が開くので、袋の表示を入れるか、成分表の材料に結んでください。AIにネットで調べてもらうこともできます（1品1クレジット）。</p>
+          </HelpTip>
         )}
       </div>
       {noNut && <p className="text-xs text-muted">成分表に結んでいない材料や、袋の成分を入れていない材料を使っているレシピです。レシピを開いて「栄養成分」の欄から、足りない材料を直せます。材料の画面でも同じ絞り込みができます。</p>}

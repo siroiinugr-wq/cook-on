@@ -1,5 +1,6 @@
 // データの整理：取り込んだあとの見直しを、上から順に片付ける画面。AIを使うのは「AIで探す」「ラベルの名前」だけ（クレジット）。
 // 共有の材料に結ぶ → お店で作る材料をレシピに結ぶ → 1. アレルゲンの確認 → 2. 仕入れ値 → 3. 何個分 → 4. 名前・レシピでないもの → 5. 同じ材料の行 → 6. 表記ゆれ → 7. ラベルの名前 → 8. レシピの分類
+import { Note } from "../components/common/Help";
 import { useMemo } from "react";
 import { calcCost } from "@shared/cost";
 import { duplicateItems, guessPieces, HEAVY_SINGLE_GRAMS, isPlaceholderName, needsPieces, looksNotRecipe, similarIngredientGroups } from "@shared/tidy";
@@ -90,7 +91,7 @@ export function TidyPage() {
   return (
     <div className="space-y-3 pb-10">
       <PageHead title="データの整理" back="/todo" />
-      <p className="text-sm text-ink-soft">取り込んだレシピと材料を、上から順に見直します。どれも無料で、レシピは前の版が履歴に残ります。</p>
+      <Note className="text-sm" short="上から順に見直します。" title="データの整理"><p>取り込んだレシピと材料を、上から順に見直します。AIを使うボタン以外は無料です。</p><p>レシピを直しても、前の版が履歴に残ります。</p></Note>
 
       <div id="link" className="scroll-mt-20"><LinkCard orgId={orgId} loose={loose} credits={org.credits} /></div>
 

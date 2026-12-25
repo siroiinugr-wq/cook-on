@@ -1,5 +1,6 @@
 // gに直せない材料：仕入れ値はあるのに「1個」「1本」「1袋」で買っていて重さが分からず、1gあたりの値段が出ない材料（レシートから入れたものに多い）。
 // 1つの重さを入れると原価に入る。目安（shared/units.ts の typicalPieceGrams）を初めから入れ、分からないものはAIがネットで調べる（searchPackSizes）
+import { Note } from "../common/Help";
 import { useState } from "react";
 import { useKept } from "../../hooks/useKept";
 import { KeptNotice } from "../common/KeptNotice";
@@ -97,7 +98,7 @@ export function GramsFix({ orgId, list, usedIn }: { orgId: string; list: Ingredi
   return (
     <div className="space-y-3">
       <KeptNotice at={keptAt} onDrop={dropVals} what="量" />
-      <p className="text-xs text-muted">レシートから「1個」「1本」「1袋」で入った材料は、1つの重さが分からないと1gあたりの値段が出ません。袋の表示の内容量（牛乳1本＝約1030g、砂糖1袋＝1000gなど）を入れてください。黄色は目安です。</p>
+      <Note short="1つの重さを入れると原価に入ります。黄色は目安です。" title="gに直せない材料"><p>レシートから「1個」「1本」「1袋」で入った材料は、1つの重さが分からないと1gあたりの値段が出ません。</p><p>袋の表示の内容量（牛乳1本＝約1030g、砂糖1袋＝1000gなど）を入れてください。黄色は目安です。</p></Note>
       <ul className="divide-y divide-line">
         {page.map((i) => {
           const v = vals[i.id] ?? { g: "", note: "" };

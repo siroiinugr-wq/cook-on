@@ -1,4 +1,5 @@
 // レシピの栄養成分（1個あたり・100gあたり）。材料が結んだ共有の材料（食品成分表・既製品）の成分から計算した目安
+import { Note } from "../common/Help";
 import { useOrgCtx } from "../../contexts/OrgContext";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
@@ -59,7 +60,10 @@ export function NutritionCard({ recipe, byId, canEdit }: { recipe: Recipe; byId:
       )}
       {n.missing.length > 0 && <NutritionFill targets={leaves} />}
       {n.aiNames.length > 0 && <p className="text-xs text-muted">AI推定：{n.aiNames.join("・")}の成分は、AIがネットで調べた値です（材料の編集で確かめ・直せます）。</p>}
-      <p className="text-xs text-muted">材料の成分表から計算した推定値です{finishedPerPiece(recipe.yield) ? "（100gあたりは、入れてある焼き上がりの重さで計算）" : "（焼いて減る水分は見ていません。レシピの編集で「焼き上がり1個の重さ」を入れると、100gあたりに反映します）"}。{n.missing.length ? "全部の材料の成分がそろうと、ラベルに「栄養成分表示」として入れられます。" : "ラベルを作る画面で「栄養成分表示」としてラベルに入れられます。"}</p>
+      <Note short="材料の成分表から計算した推定値です。" title="栄養成分の目安について">
+        <p>材料の成分表から計算した推定値です{finishedPerPiece(recipe.yield) ? "（100gあたりは、入れてある焼き上がりの重さで計算）" : "（焼いて減る水分は見ていません。レシピの編集で「焼き上がり1個の重さ」を入れると、100gあたりに反映します）"}。</p>
+        <p>{n.missing.length ? "全部の材料の成分（5項目）がそろうと、ラベルに「栄養成分表示」として入れられます。" : "ラベルを作る画面で「栄養成分表示」としてラベルに入れられます。"}</p>
+      </Note>
       <p className="text-[11px] text-faint">{MEXT_CREDIT}</p>
     </section>
   );

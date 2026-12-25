@@ -1,4 +1,5 @@
 // レシピの写真・イラスト（最大6枚。先頭が一覧と詳細の表紙）。工程ごとの写真は StepsEditor
+import { ErrorNote } from "../../common/Help";
 import { useState } from "react";
 import { RECIPE_LIMITS } from "@shared/recipe";
 import { uploadPhoto, usePhotoUrl } from "../../../lib/photos";
@@ -40,7 +41,7 @@ export function RecipePhotos({ photos, set: update, photoDir }: { photos: string
           </label>
         )}
       </div>
-      {err && <p className="text-sm text-ng">{err}</p>}
+      <ErrorNote err={err} />
     </div>
   );
 }

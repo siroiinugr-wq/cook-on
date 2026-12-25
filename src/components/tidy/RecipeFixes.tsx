@@ -1,4 +1,5 @@
 // データの整理のうち、レシピを直すもの：何個分・名前・同じ材料の行。保存は tidyRecipes（前の版は履歴に残る）
+import { Note } from "../common/Help";
 import { useState } from "react";
 import { SaveBar, useUnsaved } from "../common/Unsaved";
 import { Link } from "react-router-dom";
@@ -49,7 +50,7 @@ export function PiecesFix({ orgId, rows }: { orgId: string; rows: { r: Recipe; g
   });
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted">書かれた分量で何個（枚・本・切れ）できるかを入れてください。メモや工程に「〇個分」とあれば、先に入れています。</p>
+      <Note short="この分量で何個できるかを入れてください。" title="何個分のレシピか"><p>書かれた分量で何個（枚・本・切れ）できるかを入れてください。1個の原価はこの数で割って出します。</p><p>メモや工程に「〇個分」とあれば、先に入れています。</p></Note>
       <ul className="divide-y divide-line">
         {rows.map((x) => (
           <li key={x.r.id} className="flex items-center gap-2 py-2">
@@ -85,7 +86,7 @@ export function NamesFix({ orgId, list }: { orgId: string; list: Recipe[] }) {
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted">材料の1行目・工程の書き出しを見て、名前を付けてください。レシピでないもの（材料のメモなど）は「しまう」で一覧から外せます（消えません）。</p>
+      <Note short="名前を付けるか、レシピでないものは「しまう」。" title="名前のないレシピ・レシピでないもの"><p>材料の1行目・工程の書き出しを見て、名前を付けてください。</p><p>レシピでないもの（材料のメモなど）は「しまう」で一覧から外せます（消えません）。</p></Note>
       <ul className="divide-y divide-line">
         {shown.map((r) => (
           <li key={r.id} className="space-y-1 py-2.5">
@@ -112,7 +113,7 @@ export function DupRows({ orgId, rows }: { orgId: string; rows: { r: Recipe; nam
   if (!rows.length) return <p className="text-sm text-muted">分かれている行はありません。</p>;
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted">「生地用」「仕上げ用」のように分けて書きたい行は、まとめずに残してください（まとめると原価とラベルは同じで、作業モードの行が1つになります）。</p>
+      <Note short="分けて書きたい行は、まとめずに残してください。" title="同じ材料の行をまとめる"><p>「生地用」「仕上げ用」のように分けて書きたい行は、まとめずに残してください。</p><p>まとめても原価とラベルは同じです。作業モードの行が1つになります。</p></Note>
       <ul className="divide-y divide-line">
         {rows.map(({ r, names }) => (
           <li key={r.id} className="flex items-center gap-2 py-2 text-sm">

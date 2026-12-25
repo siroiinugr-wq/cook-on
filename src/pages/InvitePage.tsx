@@ -1,6 +1,7 @@
 // 招待リンク（/invite/店舗ID/合言葉）を開いたときの画面。AI経理の InvitePage と同じ流れ
 // ログイン前 → 店舗名を見せて「すすむ」でログイン画面へ（招待は覚えておく）
 // ログイン後 → 「参加する」で店舗に入る。メールで登録した人は確認メールを開いてから
+import { ErrorNote } from "../components/common/Help";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { signOut } from "firebase/auth";
@@ -74,7 +75,7 @@ export function InvitePage({ session, onJoined }: { session: Session; onJoined: 
           </>
         ) : err ? (
           <>
-            <p className="text-sm leading-relaxed text-ng">{err}</p>
+            <ErrorNote err={err} />
             <button onClick={() => nav("/", { replace: true })} className={secondary}>{user ? "トップへ" : "ログイン画面へ"}</button>
           </>
         ) : !info ? (

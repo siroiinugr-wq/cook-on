@@ -1,6 +1,8 @@
 // 「このレシピを材料として使う」：りんごのキャラメリゼ・クレームダマンド・タルト生地のように、お店で作ってほかのレシピに使うもの。
 // 材料（Ingredient.madeFrom＝このレシピ）を作るか、同じ名前の材料があればこのレシピに結ぶ。
 // 値段（材料の合計÷できあがりの重さ）・アレルゲンは画面が入れ、成分（100gあたり）はサーバーが成分表から入れる（shared/madeFrom.ts・recipes/madeFrom.ts）
+import { Note } from "../common/Help";
+import { ErrorNote } from "../common/Help";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { madeFromCandidates, madeFromPatch } from "@shared/madeFrom";
@@ -60,10 +62,10 @@ export function UseAsIngredient({ orgId, uid, recipe, ings, canEdit }: {
   return (
     <section className={`${ui.card} space-y-2 text-sm`}>
       <p className="font-bold">ほかのレシピの材料として使う</p>
-      <p className="text-xs text-muted">
-        タルト生地・クレームダマンド・りんごのキャラメリゼのように、作ってほかのレシピに使うものなら、材料にできます。
-        {seeMoney ? "値段（材料の合計÷できあがりの重さ）・" : ""}アレルゲン・成分（100gあたり）がこのレシピの中身から入り、使うレシピの{seeMoney ? "原価と" : ""}ラベルに反映されます。
-      </p>
+      <Note short="生地・クリームなど、ほかのレシピに使うものなら材料にできます。" title="レシピを材料として使う">
+        <p>タルト生地・クレームダマンド・りんごのキャラメリゼのように、作ってほかのレシピに使うものなら、材料にできます。</p>
+        <p>{seeMoney ? "値段（材料の合計÷できあがりの重さ）・" : ""}アレルゲン・成分（100gあたり）がこのレシピの中身から入り、使うレシピの{seeMoney ? "原価と" : ""}ラベルに反映されます。</p>
+      </Note>
       {same.length > 0 ? (
         same.slice(0, 3).map((i) => (
           <button key={i.id} disabled={busy} onClick={() => go(i)} className={`w-full ${ui.secondary}`}>材料「{i.name}」をこのレシピから作る材料にする</button>
@@ -71,7 +73,7 @@ export function UseAsIngredient({ orgId, uid, recipe, ings, canEdit }: {
       ) : (
         <button disabled={busy} onClick={() => go(null)} className={`w-full ${ui.secondary}`}>{busy ? "作っています…" : `材料「${recipe.name}」を作る`}</button>
       )}
-      {err && <p className="text-xs text-ng">{err}</p>}
+      <ErrorNote err={err} />
     </section>
   );
 }

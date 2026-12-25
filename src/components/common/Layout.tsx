@@ -1,6 +1,6 @@
 // 画面の枠：上に店舗名とクレジット、下に5つの入口（スマホで片手で押せる位置）
 // レシピ／材料（包装・既製品も）／仕入れ（レシート・AI経理）／やること（お知らせ・AIでできること・取り込み・整理）／設定
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useTodo } from "../../hooks/useTodo";
 import type { Branding } from "@shared/types";
@@ -10,6 +10,10 @@ import { APP_URL } from "../../lib/site";
 import { brandLogo } from "../../hooks/useBranding";
 import { CreditBadge } from "./CreditBadge";
 import { Icon, type IconName } from "./Icon";
+import { FirstVisitHint, ScreenHelpButton } from "./Help";
+
+/** 上の枠の中か（中なら「？使い方」は上の枠に出し、見出しには出さない） */
+const InLayout = createContext(false);
 
 type Tab = "recipes" | "materials" | "buy" | "todo" | "settings";
 const NAV: { tab: Tab; to: string; label: string; icon: IconName }[] = [
@@ -60,6 +64,8 @@ export function Layout({ brand, children }: { brand: Branding; children: ReactNo
             <p className="truncate font-bold leading-tight">{org.name || "　"}</p>
           </div>
           {(seeMoney || canAi) && <CreditBadge credits={org.credits} link={seeMoney} />}
+          {/* この画面の使い方（lib/screenHelp.ts）。ナビの隣に置いて、どの画面でも同じ場所で開ける */}
+          <ScreenHelpButton />
           {/* ナビ：何をしたいかを選んで進む（AI経理と同じ。どの画面からでも開けるよう上に置く） */}
           <Link to="/guide" aria-label="ナビ（何をするか選んで進む）" aria-current={here === null ? "page" : undefined}
             className="flex h-10 w-11 shrink-0 flex-col items-center justify-center rounded-xl border border-clay bg-paper text-clay-strong">
@@ -67,7 +73,7 @@ export function Layout({ brand, children }: { brand: Branding; children: ReactNo
           </Link>
         </div>
       </header>
-      <main className="mx-auto max-w-3xl px-4 py-4">{children}</main>
+      <main className="mx-auto max-w-3xl px-4 py-4"><InLayout.Provider value>{children}</InLayout.Provider></main>
       <nav className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper/95 backdrop-blur">
         <div className={`mx-auto grid max-w-3xl ${nav.length === 5 ? "grid-cols-5" : "grid-cols-4"}`}>
           {nav.map((n) => (
@@ -84,13 +90,18 @@ export function Layout({ brand, children }: { brand: Branding; children: ReactNo
   );
 }
 
-/** 画面の見出し（左に戻る、右に主役の操作） */
+/** 画面の見出し（左に戻る、右に主役の操作。上の枠が無い画面では「？使い方」も）。はじめて開いた画面では下に一言（lib/screenHelp.ts） */
 export function PageHead({ title, back, right }: { title: string; back?: string; right?: ReactNode }) {
+  const inLayout = useContext(InLayout);
   return (
-    <div className="no-print mb-4 flex items-center gap-2">
-      {back && <NavLink to={back} className="-ml-2 rounded-lg p-1.5 text-muted" aria-label="戻る"><Icon name="back" /></NavLink>}
-      <h1 className="flex-1 font-serif text-2xl">{title}</h1>
-      {right}
-    </div>
+    <>
+      <div className="no-print mb-4 flex items-center gap-2">
+        {back && <NavLink to={back} className="-ml-2 rounded-lg p-1.5 text-muted" aria-label="戻る"><Icon name="back" /></NavLink>}
+        <h1 className="flex-1 font-serif text-2xl">{title}</h1>
+        {right}
+        {!inLayout && <ScreenHelpButton />}
+      </div>
+      <FirstVisitHint />
+    </>
   );
 }

@@ -1,4 +1,5 @@
 // 変更履歴。保存するたびに前の版が残る。「この版に戻す」も新しい版として保存される（戻したことも履歴に残る）
+import { ErrorNote } from "../common/Help";
 import { useState, type ReactNode } from "react";
 import { yen } from "@shared/cost";
 import type { Recipe } from "@shared/types";
@@ -39,7 +40,7 @@ export function VersionHistory({ orgId, recipe, canEdit }: { orgId: string; reci
         <Row key={v.id} label={`第${v.id}版`} sub={`${fmt(v.updatedAt)} ${v.changeNote ?? ""}`} cost={v.costCache?.perPiece}
           action={canEdit && <button disabled={!!busy} onClick={() => restore(v)} className="rounded-lg border border-line-strong px-2 py-1 text-xs disabled:opacity-50">{busy === v.id ? "戻しています…" : "この版に戻す"}</button>} />
       ))}
-      {err && <p className="text-sm text-ng">{err}</p>}
+      <ErrorNote err={err} />
     </div>
   );
 }

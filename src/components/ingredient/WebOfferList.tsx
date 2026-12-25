@@ -1,5 +1,6 @@
 // ネットで値段を比べる：AIが Google 検索で売り場を探し、100gあたりの安い順に並べる（1回1クレジット）。
 // 今の仕入れ値（レシートで入れた値段）と比べ、気に入った売り場を「仕入れ候補」に選べる。仕入れ値に入れるのは「この値段にする」を押したときだけ
+import { ErrorNote } from "../common/Help";
 import { useState } from "react";
 import { CREDIT_COST } from "@shared/credits";
 import { yen } from "@shared/cost";
@@ -81,7 +82,7 @@ export function WebOfferList({ ing, onUse }: { ing: Ingredient; onUse: (o: WebOf
           <ul className="space-y-3">{offers!.past!.map((p) => <PastList key={p.at} p={p} ing={ing} />)}</ul>
         </Accordion>
       )}
-      {err && <p className="text-xs text-ng">{err}</p>}
+      <ErrorNote err={err} />
       <button type="button" disabled={busy} onClick={search} className={`w-full ${ui.secondary} text-sm`}>
         {busy ? "探しています…" : offers ? "もう一度調べる" : "売っているお店と値段をAIが探す"}{!busy && <CostTag credits={CREDIT_COST.priceCompare} />}
       </button>

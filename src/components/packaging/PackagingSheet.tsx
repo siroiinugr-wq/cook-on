@@ -1,5 +1,6 @@
 // 包装資材（袋・脱酸素剤・シールなど）の登録・編集。値段は「100枚で1,500円」のように入れ、1枚の値段を出す
 // 値段は税抜でも税込でも入れられる（保存はいつも税抜。priceTax は次に開いたとき同じ形で出すため）
+import { ErrorNote } from "../common/Help";
 import { useState } from "react";
 import { fromExTax, PRICE_TAX_OPTIONS, toExTax, yen } from "@shared/cost";
 import { packUnitCost } from "@shared/packaging";
@@ -80,7 +81,7 @@ export function PackagingSheet({ orgId, uid, mat, usedIn, onClose }: { orgId: st
         <label className="block space-y-1"><span className={ui.label}>仕入れ先（任意）</span>
           <input className={ui.input} value={supplier} maxLength={60} onChange={(e) => setSupplier(e.target.value)} /></label>
         {mat && usedIn > 0 && <p className="text-xs text-muted">{usedIn}件のレシピ・セットで使っています。値段を変えると、使っているレシピの原価も自動で計算し直します。</p>}
-        {err && <p className="text-sm text-ng">{err}</p>}
+        <ErrorNote err={err} />
         <SheetSaveBar dirty={dirty} busy={busy} disabled={!name.trim()} onSave={save} note={!name.trim() ? "名前を入れると保存できます" : undefined} />
         {mat && <button onClick={remove} className={`w-full ${ui.quiet} text-ng`}>この資材を消す</button>}
       </div>

@@ -1,6 +1,7 @@
 // お店で作る材料（タルト生地・クレームダマンド・クランブルなど）を、作るレシピに結ぶ。
 // 結ぶと、材料の値段・アレルゲン・成分（100gあたり）がそのレシピの中身から入り、以後はレシピや値段を直すたびに自動で入れ直す
 // （値段とアレルゲンは画面が書き、成分はサーバーが成分表を読んで入れる。shared/madeFrom.ts・recipes/madeFrom.ts）
+import { Note } from "../common/Help";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { allergenName } from "@shared/allergens";
@@ -52,11 +53,11 @@ export function HomemadeLinks({ orgId, rows, hinted, ingById, linked }: {
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted">
-        タルト生地・クレームダマンド・りんごのキャラメリゼのように、お店で作ってほかのレシピに使う材料です。作るレシピに結ぶと、
-        値段（材料の合計÷できあがりの重さ）・アレルゲン（中身の材料の分）・成分（中身の成分表から100gあたり）がレシピから入り、gで計算できるようになります。
-        レシピに材料が無いときは、レシピの画面の「このレシピを材料として使う」から作れます。
-      </p>
+      <Note short="作るレシピに結ぶと、値段・アレルゲン・成分がレシピから入ります。" title="お店で作る材料">
+        <p>タルト生地・クレームダマンド・りんごのキャラメリゼのように、お店で作ってほかのレシピに使う材料です。</p>
+        <p>作るレシピに結ぶと、値段（材料の合計÷できあがりの重さ）・アレルゲン（中身の材料の分）・成分（中身の成分表から100gあたり）がレシピから入り、gで計算できるようになります。</p>
+        <p>レシピに材料が無いときは、レシピの画面の「このレシピを材料として使う」から作れます。</p>
+      </Note>
       {!rows.length && !hinted.length && <p className="text-sm text-muted">新しく結ぶ材料はありません。</p>}
       {rows.length > 0 && (
         <>
@@ -83,7 +84,7 @@ export function HomemadeLinks({ orgId, rows, hinted, ingById, linked }: {
       )}
       {hinted.length > 0 && (
         <div className="space-y-1">
-          <p className="text-xs text-muted">お店で作っていそうな材料（同じ名前のレシピが無いもの）。作るレシピがあれば、開いて選んでください。</p>
+          <Note short="作るレシピがあれば、開いて選んでください。" title="お店で作っていそうな材料"><p>名前からお店で作っていそうな材料（同じ名前のレシピが無いもの）です。作るレシピを選ぶと、値段とアレルゲンがレシピの中身から入ります。</p></Note>
           <div className="flex flex-wrap gap-1.5">
             {hinted.slice(0, 30).map((i) => <Link key={i.id} to={`/ingredients?open=${i.id}`} className={`${ui.chip} text-clay-strong`}>{i.name}</Link>)}
           </div>

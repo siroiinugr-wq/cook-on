@@ -1,5 +1,6 @@
 // データの取り込み（ほかのアプリや Excel からの引っ越し）。
 // ファイルを選ぶ（ドロップでも）／貼る → 使うクレジットを先に見せる → AIが読み取る → プレビュー（ImportPreviewPage）で確かめて保存
+import { ErrorNote } from "../components/common/Help";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { IMPORT_CHUNK_CHARS, importCredits, importMaxChars } from "@shared/credits";
@@ -100,7 +101,7 @@ export function ImportPage() {
           {text.length.toLocaleString()}文字{tooLong ? `：1回に読めるのは${maxChars.toLocaleString()}文字までです。ファイルを分けてください。` : org.unlimited ? "（無制限の設定のため、クレジットは使いません）" : `（${IMPORT_CHUNK_CHARS.toLocaleString()}文字ごとに1クレジット）`}
         </p>
       )}
-      {err && <p className="rounded-xl bg-ng-soft p-3 text-sm text-ng-strong">{err}</p>}
+      <ErrorNote err={err} />
       <button disabled={busy || !text.trim() || tooLong} onClick={parse} className={`w-full ${ui.primary}`}>
         {busy ? "読み取っています…（大きいファイルは数分かかります）" : "読み取る"}{!busy && credits > 0 && <CostTag credits={credits} />}
       </button>

@@ -1,5 +1,6 @@
 // 作り方の編集。1工程に写真を1枚つけられる（作業モードで大きく出る）
 // 写真を付けた工程と同じ文の工程が他のレシピにあれば、そちらにもまとめて付けられる（syncSteps）
+import { ErrorNote } from "../../common/Help";
 import { useMemo, useState } from "react";
 import { applyTemplate, recipesWithStep, stepsFromTemplate } from "@shared/steps";
 import type { Recipe, RecipeStep, StepTemplate } from "@shared/types";
@@ -89,7 +90,7 @@ export function StepsEditor({ steps, set: update, photoDir, orgId, uid, recipeId
           </div>
         );
       })}
-      {err && <p className="text-sm text-ng">{err}</p>}
+      <ErrorNote err={err} />
       <div className="grid grid-cols-2 gap-2">
         <button className={`${ui.secondary} py-2 text-sm`} onClick={() => set([...steps, { text: "" }])}>＋ 工程を足す</button>
         <button className={`${ui.secondary} py-2 text-sm`} onClick={() => setPicking(true)}>よく使う工程から入れる</button>

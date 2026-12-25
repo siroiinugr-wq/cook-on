@@ -1,5 +1,6 @@
 // 写真から取り込み：レシピのノートや本を何枚も撮る → 一覧で確かめる → まとめて読み取る → プレビュー（ImportPreviewPage）
 // 撮影と一覧は AI経理のレシートの撮影を流用。写真は1枚ずつ Storage に上げ、全部そろってから parseImportPhotos で読む。
+import { ErrorNote } from "../components/common/Help";
 import { useCallback, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CREDIT_COST, importMaxPhotos } from "@shared/credits";
@@ -102,7 +103,7 @@ export function ImportPhotosPage() {
         onRetake={(id) => { retakeId.current = id; retakeInput.current?.click(); }} />
 
       {count > max && <p className="text-sm text-ng">1回に読めるのは{max}枚までです。分けて読み取ってください。</p>}
-      {err && <p className="rounded-xl bg-ng-soft p-3 text-sm text-ng-strong">{err}</p>}
+      <ErrorNote err={err} />
       {count > 0 && (
         <button disabled={busy || count > max} onClick={readAll} className={`sticky bottom-20 w-full ${ui.primary}`}>
           {busy ? (tray.progress || "読み取っています…（枚数が多いと数分かかります）") : `${count}枚を読み取る`}

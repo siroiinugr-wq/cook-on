@@ -1,5 +1,6 @@
 // 作業モード（厨房のタブレット用）：大きな文字、画面が暗くならない、材料と工程にチェック。
 // 濡れた手でも押せるよう、行ぜんたいを押すとチェックが付く。チェックはこの端末に覚える（読み込み直しても消えない）
+import { ScreenHelpButton } from "../components/common/Help";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { calcCost, scaleFactor } from "@shared/cost";
@@ -62,6 +63,7 @@ export function WorkModePage() {
             <h1 className="truncate font-bold">{recipe.name}</h1>
             <p className="text-sm text-muted">{formatQty(Math.round(pieces * factor * 10) / 10)}個分（×{formatQty(factor)}）{awake ? "・画面は消えません" : ""}</p>
           </div>
+          <ScreenHelpButton />
           <button onClick={() => setChecks(EMPTY)} className="rounded-xl border border-line-strong px-3 py-2 text-base">最初から</button>
         </div>
         <div className="mx-auto mt-2 flex max-w-4xl gap-2 overflow-x-auto">

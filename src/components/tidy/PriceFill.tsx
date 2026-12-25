@@ -1,4 +1,5 @@
 // 仕入れ値の入力：仕入れ値が空の材料を、よく使う順にその場で入れる。共有の材料に参考価格があれば1押しで入る
+import { Note } from "../common/Help";
 import { Link } from "react-router-dom";
 import { useUnsaved } from "../common/Unsaved";
 import { RefBadge } from "../ingredient/RefBadge";
@@ -91,7 +92,7 @@ export function PriceFill({ orgId, list, usedIn }: { orgId: string; list: Ingred
         </button>
       )}
       {webMsg && <p className="text-xs text-ink-soft">{webMsg}</p>}
-      <p className="text-xs text-muted">使っているレシピが多い順です。入れると、使っているレシピの原価がすぐ計算し直されます。</p>
+      <Note short="使っているレシピが多い順です。" title="仕入れ値の整理"><p>使っているレシピが多い順に並んでいます。入れると、使っているレシピの原価がすぐ計算し直されます。</p></Note>
       {withRef.length > 0 && (
         <div className="space-y-1 rounded-xl bg-sand p-3 text-sm">
           <p>{withRef.length}件に参考価格（総務省の小売物価統計・店頭の値段）があります。</p>

@@ -1,4 +1,5 @@
 // 材料行を「店舗の材料」に結びつけるシート。店舗の材料 → 共有の材料（無料で探せる）→ 新しく登録、の順に出す
+import { ErrorNote } from "../../common/Help";
 import { useMemo, useState } from "react";
 import type { ItemMatch } from "@shared/importTypes";
 import { buildIndex, rankCandidates } from "@shared/matchKey";
@@ -80,7 +81,7 @@ export function IngredientPicker({ orgId, uid, name, own, onPick, onClose }: Pro
             「{q.trim()}」を新しい材料として登録
           </button>
         )}
-        {err && <p className="text-sm text-ng">{err}</p>}
+        <ErrorNote err={err} />
         <p className="text-xs text-muted">新しく登録すると、続けて仕入れ値・アレルゲンを入れる画面が開きます（お店で作る材料なら、そこからレシピも作れます）。</p>
         <p className="text-[11px] text-faint">共有の材料には食品成分表の食品も入っています。{MEXT_CREDIT}</p>
       </div>

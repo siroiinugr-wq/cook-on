@@ -1,4 +1,5 @@
 // 取り込みのプレビュー：読み取った結果を確かめ、材料の結びつきを直してから保存する（保存前は何も変わらない）
+import { ErrorNote } from "../components/common/Help";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { matchLevel, SAVING_STUCK_MS, type ImportDoc, type ParsedRecipe } from "@shared/importTypes";
@@ -83,8 +84,9 @@ export function ImportPreviewPage() {
       </div>
       {!readOnly && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur">
+          <ErrorNote err={err} className="mx-auto mb-2 max-w-3xl" />
           <div className="mx-auto flex max-w-3xl items-center gap-3">
-            <p className="flex-1 text-sm">{active.length}件を保存します{err && <span className="block text-ng">{err}</span>}</p>
+            <p className="flex-1 text-sm">{active.length}件を保存します</p>
             <button disabled={busy || !active.length} onClick={commit} className={ui.primary}>{busy ? "保存しています…" : "この内容で保存"}</button>
           </div>
         </div>

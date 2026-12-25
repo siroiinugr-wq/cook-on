@@ -1,5 +1,6 @@
 // レシピを作る・直す。新しく作るときはひな形を選んでから（白紙のフォームを最初に見せない）
 // 保存は saveRecipe（Functions）だけ。前の版は自動で履歴に残る
+import { ErrorNote } from "../components/common/Help";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { POP_LIMITS } from "@shared/pop";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -322,7 +323,7 @@ function RecipeEditor() {
           {seeMoney && dirty && <span className="text-xs font-bold text-warn-strong">未保存</span>}
           <button onClick={save} disabled={busy || !d.name.trim()} className={ui.primary}>{busy ? "保存しています…" : "保存する"}</button>
         </div>
-        {err && <p className="mx-auto mt-1 max-w-3xl text-sm text-ng">{err}</p>}
+        <ErrorNote err={err} />
       </div>
     </div>
   );
